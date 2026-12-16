@@ -205,4 +205,38 @@ class CareScheduleAndBackupTest {
         assertEquals(null, crp.value)
         assertFalse(reparsed.labMetrics.first { it.metricName == CareConstants.METRIC_WBC }.notApplicable)
     }
+
+    @Test
+    fun continuousMultiScreenshotMergeAppendsAndDeduplicatesOverlappingRows() {
+        // Screenshot 1 (top of hospital scroll report): WBC + ANC + PLT
+        val shot1 = LabReportParser.parseFromLines(
+            listOf(
+                "采样日期: 2026-12-16",
+                "白细胞计数 WBC  3.80  10^9/L  3.50-9.50",
+                "中性粒细胞绝对值 NEUT#  1.95  10^9/L  1.80-6.30",
+                "血小板计数 PLT  158  10^9/L  125-350"
+            )
+        )
+        // Screenshot 2 (scrolled down, overlaps PLT and adds HGB + ALT + CRP)
+        val shot2 = LabReportParser.parseFromLines(
+            listOf(
+                "血小板计数 PLT  158  10^9/L  125-350",
+                "血红蛋白 HGB  112 ↓  g/L  115-150",
+                "谷丙转氨酶 ALT  28  U/L  7-40",
+                "C反应蛋白 CRP  14.2 ↑  mg/L  0-10"
+            )
+        )
+
+        val step1 = LabReportParser.mergeDrafts(emptyList(), shot1.metrics, "图1")
+        assertEquals(3, step1.addedCount)
+        assertEquals(0, step1.deduplicatedCount)
+
+        val step2 = LabReportParser.mergeDrafts(step1.merged, shot2.metrics, "图2")
+        assertEquals(3, step2.addedCount)       // HGB, ALT, CRP added
+        assertEquals(1, step2.deduplicatedCount) // overlapping PLT deduplicated!
+        assertEquals(6, step2.merged.size)
+        assertEquals("图1", step2.merged.first { it.metricName == CareConstants.METRIC_PLT }.sourceTag)
+        assertEquals("图2", step2.merged.first { it.metricName == CareConstants.METRIC_HGB }.sourceTag)
+        assertEquals("图2", step2.merged.first { it.metricName == "C反应蛋白 (CRP)" }.sourceTag)
+    }
 }

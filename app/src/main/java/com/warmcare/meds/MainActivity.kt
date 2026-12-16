@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
                 if (type.startsWith("image/") && streamUri != null) {
-                    viewModel.recognizeLabReportImage(streamUri)
+                    viewModel.appendLabReportImages(listOf(streamUri))
                     return
                 }
                 val textExtra = intent.getStringExtra(Intent.EXTRA_TEXT)
@@ -56,6 +56,21 @@ class MainActivity : ComponentActivity() {
                 }
                 if (streamUri != null) {
                     readTextFromUri(streamUri)?.let { viewModel.parseIncomingBackupText(it) }
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val type = intent.type.orEmpty()
+                if (type.startsWith("image/")) {
+                    val uris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                    }
+                    if (uris.isNotEmpty()) {
+                        viewModel.appendLabReportImages(uris)
+                        return
+                    }
                 }
             }
             Intent.ACTION_VIEW -> {

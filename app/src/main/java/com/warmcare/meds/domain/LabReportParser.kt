@@ -22,7 +22,14 @@ data class ParsedLabMetricDraft(
     val unit: String = "",
     val refLow: Double? = null,
     val refHigh: Double? = null,
-    val flag: String = ""
+    val flag: String = "",
+    val sourceTag: String = ""
+)
+
+data class MergedDraftsResult(
+    val merged: List<ParsedLabMetricDraft>,
+    val addedCount: Int,
+    val deduplicatedCount: Int
 )
 
 data class ParsedLabReport(
@@ -235,6 +242,67 @@ object LabReportParser {
 
     fun defaultUnitFor(metricName: String): String {
         return matchKnownSpec(metricName)?.defaultUnit.orEmpty()
+    }
+
+    /**
+     * 连续多张滚动/分页化验单截图智能追加合并与重叠行去重：
+     * - 同名指标自动去重（保留已有数值或用新扫描的数值补全不适用/空值，并补全缺失的单位和参考区间）
+     * - 新指标按顺序追加到列表末尾，并附带来源标记（如 "图1"、"图2"）
+     */
+    fun mergeDrafts(
+        existing: List<ParsedLabMetricDraft>,
+        incoming: List<ParsedLabMetricDraft>,
+        sourceTag: String
+    ): MergedDraftsResult {
+        val result = existing.toMutableList()
+        var added = 0
+        var deduped = 0
+
+        for (rawItem in incoming) {
+            val canonical = canonicalizeMetricName(rawItem.metricName)
+            if (canonical.isBlank()) continue
+            val item = rawItem.copy(
+                metricName = canonical,
+                sourceTag = rawItem.sourceTag.ifBlank { sourceTag }
+            )
+            val existingIdx = result.indexOfFirst {
+                it.metricName.equals(canonical, ignoreCase = true)
+            }
+            if (existingIdx < 0) {
+                result.add(item)
+                added++
+            } else {
+                deduped++
+                val prev = result[existingIdx]
+                val preferIncomingValue = (prev.notApplicable || prev.value == null) && (!item.notApplicable && item.value != null)
+                val mergedValue = if (preferIncomingValue) item.value else prev.value
+                val mergedNA = if (preferIncomingValue) false else prev.notApplicable
+                val mergedUnit = prev.unit.ifBlank { item.unit }
+                val mergedRefLow = prev.refLow ?: item.refLow
+                val mergedRefHigh = prev.refHigh ?: item.refHigh
+                val mergedFlag = when {
+                    mergedNA || mergedValue == null -> ""
+                    preferIncomingValue && item.flag.isNotBlank() -> item.flag
+                    prev.flag.isNotBlank() -> prev.flag
+                    mergedRefHigh != null && mergedValue > mergedRefHigh -> "H"
+                    mergedRefLow != null && mergedValue < mergedRefLow -> "L"
+                    else -> ""
+                }
+                result[existingIdx] = prev.copy(
+                    value = mergedValue,
+                    notApplicable = mergedNA,
+                    unit = mergedUnit,
+                    refLow = mergedRefLow,
+                    refHigh = mergedRefHigh,
+                    flag = mergedFlag
+                )
+            }
+        }
+        return MergedDraftsResult(
+            merged = result,
+            addedCount = added,
+            deduplicatedCount = deduped
+        )
     }
 
     fun parseFromSpatialBoxes(boxes: List<OcrLineBox>): ParsedLabReport {

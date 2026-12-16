@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,19 +26,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditCalendar
-import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -55,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,11 +76,12 @@ import java.io.File
 fun LabReportImportSheet(
     session: LabScanSession,
     existingHistoryMetricNames: List<String>,
-    onPickImage: (Uri) -> Unit,
+    onAppendImages: (List<Uri>) -> Unit,
     onUpdateDate: (String) -> Unit,
     onUpdateDrafts: (List<ParsedLabMetricDraft>) -> Unit,
     onReparseRawText: (String) -> Unit,
-    onSave: () -> Unit,
+    onClearQueue: () -> Unit,
+    onSave: (Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = LocalWarmCareColors.current
@@ -93,10 +98,11 @@ fun LabReportImportSheet(
     var newMetricNA by remember { mutableStateOf(false) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia()
-    ) { uri ->
-        if (uri != null) onPickImage(uri)
+    // Multi-select up to 15 screenshots at once, appending seamlessly!
+    val multiGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 15)
+    ) { uris ->
+        if (uris.isNotEmpty()) onAppendImages(uris)
     }
 
     val cameraLauncher = rememberLauncherForActivityResult(
@@ -104,14 +110,14 @@ fun LabReportImportSheet(
     ) { success ->
         val uri = pendingCameraUri
         if (success && uri != null) {
-            onPickImage(uri)
+            onAppendImages(listOf(uri))
         }
     }
 
     if (pickingDate) {
         WarmDatePickerDialog(
             initialDate = CareScheduleEngine.parseDateOrDefault(session.targetDateKey),
-            title = "选择化验单采样 / 检查日期",
+            title = "选择本次抽血检查日期",
             onDismiss = { pickingDate = false },
             onConfirm = { picked ->
                 pickingDate = false
@@ -124,6 +130,7 @@ fun LabReportImportSheet(
     val missingHistoricalMetrics = remember(existingHistoryMetricNames, currentNames) {
         existingHistoryMetricNames.filter { it !in currentNames }
     }
+    val hasScannedAny = session.scannedSources.isNotEmpty() || session.drafts.isNotEmpty()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -156,8 +163,8 @@ fun LabReportImportSheet(
                         modifier = Modifier.size(24.dp)
                     )
                     Column {
-                        Text("化验单拍照 / 识图录入", style = MaterialTheme.typography.titleLarge, color = colors.inkPrimary)
-                        Text("离线识别项目名称、数值、单位与参考区间", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
+                        Text("多图连续识图 · 医院化验单", style = MaterialTheme.typography.titleLarge, color = colors.inkPrimary)
+                        Text("可一次连选多张滚动/分页截图，持续追加且自动去重重叠行", style = MaterialTheme.typography.bodySmall, color = colors.inkSecondary)
                     }
                 }
                 IconButton(onClick = onDismiss) {
@@ -165,26 +172,30 @@ fun LabReportImportSheet(
                 }
             }
 
-            // Pick from Gallery or Take Photo
+            // Continuous Multi-Select Gallery + Camera Append Buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
                     onClick = {
-                        galleryLauncher.launch(
+                        multiGalleryLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    enabled = !session.isScanning,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
+                        .weight(1.25f)
+                        .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.blood, contentColor = Color.White)
                 ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("选报告照片", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = if (hasScannedAny) "+ 继续多选截图追加" else "批量选多张截图",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                 }
                 OutlinedButton(
                     onClick = {
@@ -194,53 +205,170 @@ fun LabReportImportSheet(
                         pendingCameraUri = uri
                         cameraLauncher.launch(uri)
                     },
+                    enabled = !session.isScanning,
                     modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
+                        .weight(0.95f)
+                        .height(50.dp),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.dp, colors.border)
                 ) {
                     Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("拍照识图", style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(if (hasScannedAny) "继续拍一张" else "拍照识图", style = MaterialTheme.typography.labelMedium)
                 }
             }
 
-            // Report Date selector
+            // Scanned Queue Strip (shows each screenshot added in this draw + Clear button)
+            if (session.scannedSources.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.elevated.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, colors.border)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "本次抽血已连续录入 ${session.scannedSources.size} 张截图 · 累计 ${session.drafts.size} 项指标",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.inkPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onClearQueue,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                            ) {
+                                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp), tint = colors.inkSecondary)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("清空", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            session.scannedSources.forEach { src ->
+                                val tagText = buildString {
+                                    append("${src.label} +${src.addedCount}项")
+                                    if (src.dedupCount > 0) append("·重${src.dedupCount}")
+                                }
+                                WarmPillBadge(
+                                    text = tagText,
+                                    containerColor = colors.surface,
+                                    contentColor = colors.blood
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Report Date selector (+ alternate detected date switch chip if any)
             Surface(
                 onClick = { pickingDate = true },
                 shape = RoundedCornerShape(14.dp),
                 color = colors.elevated.copy(alpha = 0.7f),
                 border = BorderStroke(1.dp, colors.border)
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.EditCalendar, contentDescription = null, tint = colors.blood, modifier = Modifier.size(18.dp))
-                        Text("报告检查日期：${session.targetDateKey}", style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.EditCalendar, contentDescription = null, tint = colors.blood, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = "本次抽血统一日期：${session.targetDateKey}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.inkPrimary
+                            )
+                        }
+                        Text("修改", style = MaterialTheme.typography.labelMedium, color = colors.blood)
                     }
-                    Text("修改", style = MaterialTheme.typography.labelMedium, color = colors.blood)
+                    if (!session.alternateDetectedDate.isNullOrBlank()) {
+                        Surface(
+                            onClick = { onUpdateDate(session.alternateDetectedDate) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.bloodSoft
+                        ) {
+                            Text(
+                                text = "后续截图检测到另一日期 ${session.alternateDetectedDate} · 点此切换",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.blood,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                 }
             }
 
-            // Scanning spinner
+            // Multi-Image Queue Progress Bar
             if (session.isScanning) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(colors.bloodSoft.copy(alpha = 0.6f))
-                        .padding(18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.bloodSoft.copy(alpha = 0.7f)
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = colors.blood)
-                    Text("正在离线识别化验单表格中的指标名称与数值...", style = MaterialTheme.typography.bodyMedium, color = colors.inkPrimary)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.4.dp, color = colors.blood)
+                            Text(
+                                text = session.statusNote ?: "正在连续识别截图...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colors.inkPrimary
+                            )
+                        }
+                        if (session.scanningTotalCount > 1) {
+                            LinearProgressIndicator(
+                                progress = {
+                                    (session.scanningCurrentIndex.toFloat() / session.scanningTotalCount.toFloat()).coerceIn(0f, 1f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = colors.blood,
+                                trackColor = colors.surface,
+                                strokeCap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+            } else if (!session.statusNote.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.sageSoft.copy(alpha = 0.75f)
+                ) {
+                    Text(
+                        text = session.statusNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.sage,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -258,19 +386,13 @@ fun LabReportImportSheet(
                 }
             }
 
-            // Recognized drafts list
+            // Accumulated Drafts List
             if (session.drafts.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "已识别 ${session.drafts.size} 项指标（可核对修改或标为不适用）",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = colors.inkPrimary
-                    )
-                }
+                Text(
+                    text = "已累计提取 ${session.drafts.size} 项指标（可微调数值、删减或标为不适用）",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.inkPrimary
+                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     session.drafts.forEachIndexed { idx, item ->
@@ -291,7 +413,7 @@ fun LabReportImportSheet(
                 }
             }
 
-            // Missing historical metrics -> 1-tap mark as "不适用"
+            // Unified end-of-batch missing historical metrics -> 1-tap "不适用"
             if (missingHistoricalMetrics.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
@@ -308,7 +430,7 @@ fun LabReportImportSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "本次未检的历史项目（可标为「不适用」）",
+                                text = "全部截图未包含的历史项目（可标为「不适用」）",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = colors.inkSecondary,
                                 modifier = Modifier.weight(1f)
@@ -323,7 +445,8 @@ fun LabReportImportSheet(
                                             notApplicable = true,
                                             unit = LabReportParser.defaultUnitFor(name),
                                             refLow = lo,
-                                            refHigh = hi
+                                            refHigh = hi,
+                                            sourceTag = "不适用"
                                         )
                                     }
                                     onUpdateDrafts(session.drafts + additions)
@@ -348,7 +471,8 @@ fun LabReportImportSheet(
                                                 notApplicable = true,
                                                 unit = LabReportParser.defaultUnitFor(name),
                                                 refLow = lo,
-                                                refHigh = hi
+                                                refHigh = hi,
+                                                sourceTag = "不适用"
                                             )
                                         )
                                     },
@@ -381,7 +505,7 @@ fun LabReportImportSheet(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("手动添加一项化验指标（或填入不适用）", style = MaterialTheme.typography.labelMedium)
+                    Text("手动补加一项指标（或填入不适用）", style = MaterialTheme.typography.labelMedium)
                 }
             } else {
                 Surface(
@@ -457,16 +581,22 @@ fun LabReportImportSheet(
                                         if (cleanName.isNotBlank() && (newMetricNA || parsedVal != null)) {
                                             val (lo, hi) = LabReportParser.defaultReferenceFor(cleanName)
                                             val unit = newMetricUnit.ifBlank { LabReportParser.defaultUnitFor(cleanName) }
-                                            onUpdateDrafts(
-                                                session.drafts + ParsedLabMetricDraft(
-                                                    metricName = cleanName,
-                                                    value = if (newMetricNA) null else parsedVal,
-                                                    notApplicable = newMetricNA,
-                                                    unit = unit,
-                                                    refLow = lo,
-                                                    refHigh = hi
-                                                )
+                                            val merged = LabReportParser.mergeDrafts(
+                                                existing = session.drafts,
+                                                incoming = listOf(
+                                                    ParsedLabMetricDraft(
+                                                        metricName = cleanName,
+                                                        value = if (newMetricNA) null else parsedVal,
+                                                        notApplicable = newMetricNA,
+                                                        unit = unit,
+                                                        refLow = lo,
+                                                        refHigh = hi,
+                                                        sourceTag = "手动"
+                                                    )
+                                                ),
+                                                sourceTag = "手动"
                                             )
+                                            onUpdateDrafts(merged.merged)
                                             newMetricName = ""
                                             newMetricVal = ""
                                             newMetricUnit = ""
@@ -487,7 +617,7 @@ fun LabReportImportSheet(
                     onClick = { showRawTextEditor = !showRawTextEditor },
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text(if (showRawTextEditor) "收起识图原文" else "查看 / 修正识图原文")
+                    Text(if (showRawTextEditor) "收起累计识图原文" else "查看 / 修正识图原文")
                 }
                 if (showRawTextEditor) {
                     OutlinedTextField(
@@ -497,21 +627,21 @@ fun LabReportImportSheet(
                         minLines = 3,
                         maxLines = 6,
                         shape = RoundedCornerShape(14.dp),
-                        label = { Text("识图原文（可修改后重新解析）") }
+                        label = { Text("累计识图原文（可修改后重新解析）") }
                     )
                     OutlinedButton(
                         onClick = { onReparseRawText(editableRawText) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("按上方文字重新解析指标")
+                        Text("按上方文字重新解析全部指标")
                     }
                 }
             }
 
-            // Confirm Save Button
+            // Primary Save + Save & Continue Next Draw Buttons
             Button(
-                onClick = onSave,
+                onClick = { onSave(false) },
                 enabled = !session.isScanning && session.drafts.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -525,10 +655,28 @@ fun LabReportImportSheet(
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "保存 ${session.drafts.size} 项指标并生成曲线",
+                    text = "保存全部 ${session.drafts.size} 项指标并生成曲线",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
+            }
+
+            if (session.drafts.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { onSave(true) },
+                    enabled = !session.isScanning,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.blood.copy(alpha = 0.45f))
+                ) {
+                    Text(
+                        text = "保存本次，并留在识图页继续录另一天",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.blood
+                    )
+                }
             }
         }
     }
@@ -578,6 +726,13 @@ private fun LabDraftRowCard(
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.inkPrimary
                     )
+                    if (draft.sourceTag.isNotBlank()) {
+                        WarmPillBadge(
+                            text = draft.sourceTag,
+                            containerColor = colors.elevated,
+                            contentColor = colors.inkSecondary
+                        )
+                    }
                     if (!draft.notApplicable && (draft.flag == "H" || draft.flag == "L")) {
                         WarmPillBadge(
                             text = if (draft.flag == "H") "偏高 ↑" else "偏低 ↓",

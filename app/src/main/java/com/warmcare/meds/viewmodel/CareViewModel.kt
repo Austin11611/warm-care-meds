@@ -45,12 +45,24 @@ data class CareUiState(
     val isReady: Boolean = false
 )
 
+data class ScannedSourceSummary(
+    val label: String,
+    val addedCount: Int,
+    val dedupCount: Int,
+    val detectedDate: String?
+)
+
 data class LabScanSession(
     val isScanning: Boolean = false,
-    val imageUri: Uri? = null,
+    val scanningCurrentIndex: Int = 0,
+    val scanningTotalCount: Int = 0,
+    val scannedSources: List<ScannedSourceSummary> = emptyList(),
     val targetDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now()),
+    val dateLockedByUserOrFirst: Boolean = false,
+    val alternateDetectedDate: String? = null,
     val rawText: String = "",
     val drafts: List<ParsedLabMetricDraft> = emptyList(),
+    val statusNote: String? = null,
     val errorMessage: String? = null
 )
 
@@ -144,49 +156,140 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         _labScanSession.value = null
     }
 
-    fun recognizeLabReportImage(uri: Uri, fallbackDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now())) {
+    fun clearLabScanQueue() {
+        val current = _labScanSession.value ?: return
         _labScanSession.value = LabScanSession(
-            isScanning = true,
-            imageUri = uri,
-            targetDateKey = _labScanSession.value?.targetDateKey ?: fallbackDateKey
+            targetDateKey = current.targetDateKey
         )
+    }
+
+    /**
+     * 连续追加识别一张或多张医院化验单截图（支持同一次抽血的多张滚动/分页截图），
+     * 自动继承首张识别到的采样日期、自动追加指标并对滚动重叠行智能去重！
+     */
+    fun appendLabReportImages(
+        uris: List<Uri>,
+        fallbackDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now())
+    ) {
+        if (uris.isEmpty()) return
+        val existing = _labScanSession.value ?: LabScanSession(targetDateKey = fallbackDateKey)
+        if (existing.isScanning) return
+
+        _labScanSession.value = existing.copy(
+            isScanning = true,
+            scanningCurrentIndex = 1,
+            scanningTotalCount = uris.size,
+            errorMessage = null,
+            statusNote = "正在连续识别第 1 / ${uris.size} 张截图..."
+        )
+
         viewModelScope.launch {
-            val result = LabReportRecognizer.recognizeFromUri(getApplication(), uri)
-            result.onSuccess { report ->
-                val targetDate = report.detectedDate ?: _labScanSession.value?.targetDateKey ?: fallbackDateKey
-                _labScanSession.value = LabScanSession(
-                    isScanning = false,
-                    imageUri = uri,
-                    targetDateKey = targetDate,
-                    rawText = report.rawText,
-                    drafts = report.metrics,
-                    errorMessage = if (report.metrics.isEmpty()) "图片已识字，但未自动匹配到标准指标行，可在下方手动添加或调整识图文本重解析" else null
+            var workingDrafts = existing.drafts
+            var workingSources = existing.scannedSources
+            var workingDate = existing.targetDateKey
+            var dateLocked = existing.dateLockedByUserOrFirst
+            var altDate = existing.alternateDetectedDate
+            val rawParts = mutableListOf<String>()
+            if (existing.rawText.isNotBlank()) rawParts.add(existing.rawText)
+
+            var batchAdded = 0
+            var batchDedup = 0
+            var failCount = 0
+
+            uris.forEachIndexed { idx, uri ->
+                val imgNumber = workingSources.size + 1
+                val sourceTag = "图$imgNumber"
+                _labScanSession.value = _labScanSession.value?.copy(
+                    isScanning = true,
+                    scanningCurrentIndex = idx + 1,
+                    scanningTotalCount = uris.size,
+                    drafts = workingDrafts,
+                    scannedSources = workingSources,
+                    targetDateKey = workingDate,
+                    statusNote = "正在连续识别第 ${idx + 1} / ${uris.size} 张截图（已累计 ${workingDrafts.size} 项指标）..."
                 )
-            }.onFailure { err ->
-                _labScanSession.value = LabScanSession(
-                    isScanning = false,
-                    imageUri = uri,
-                    targetDateKey = fallbackDateKey,
-                    errorMessage = "化验单识别失败：${err.message ?: "请换一张清晰平整的照片"}"
-                )
+
+                val result = LabReportRecognizer.recognizeFromUri(getApplication(), uri)
+                result.onSuccess { report ->
+                    if (report.detectedDate != null) {
+                        if (!dateLocked) {
+                            workingDate = report.detectedDate
+                            dateLocked = true
+                        } else if (report.detectedDate != workingDate) {
+                            altDate = report.detectedDate
+                        }
+                    }
+                    val mergedRes = LabReportParser.mergeDrafts(
+                        existing = workingDrafts,
+                        incoming = report.metrics,
+                        sourceTag = sourceTag
+                    )
+                    workingDrafts = mergedRes.merged
+                    batchAdded += mergedRes.addedCount
+                    batchDedup += mergedRes.deduplicatedCount
+                    workingSources = workingSources + ScannedSourceSummary(
+                        label = sourceTag,
+                        addedCount = mergedRes.addedCount,
+                        dedupCount = mergedRes.deduplicatedCount,
+                        detectedDate = report.detectedDate
+                    )
+                    if (report.rawText.isNotBlank()) {
+                        rawParts.add("── $sourceTag ──\n${report.rawText}")
+                    }
+                }.onFailure {
+                    failCount++
+                }
             }
+
+            val summaryMsg = buildString {
+                append("本批处理 ${uris.size} 张截图：新增 $batchAdded 项指标")
+                if (batchDedup > 0) append("，自动合并去重 $batchDedup 条重叠行")
+                if (failCount > 0) append("（$failCount 张未能读取）")
+            }
+
+            _labScanSession.value = LabScanSession(
+                isScanning = false,
+                scanningCurrentIndex = 0,
+                scanningTotalCount = 0,
+                scannedSources = workingSources,
+                targetDateKey = workingDate,
+                dateLockedByUserOrFirst = dateLocked,
+                alternateDetectedDate = altDate,
+                rawText = rawParts.joinToString("\n\n"),
+                drafts = workingDrafts,
+                statusNote = summaryMsg,
+                errorMessage = if (workingDrafts.isEmpty()) "图片已识字，但未自动匹配到标准指标行，可继续补选清晰截图或在下方手动添加" else null
+            )
         }
     }
 
-    fun reparseLabRawText(newRawText: String) {
+    fun appendLabRawText(rawText: String, replaceAll: Boolean = false) {
         val current = _labScanSession.value ?: return
-        val report = LabReportParser.parseFromRawText(newRawText)
+        val report = LabReportParser.parseFromRawText(rawText)
+        val baseDrafts = if (replaceAll) emptyList() else current.drafts
+        val mergedRes = LabReportParser.mergeDrafts(baseDrafts, report.metrics, "文本")
+        val nextDate = if (!current.dateLockedByUserOrFirst && report.detectedDate != null) {
+            report.detectedDate
+        } else {
+            current.targetDateKey
+        }
         _labScanSession.value = current.copy(
-            rawText = newRawText,
-            targetDateKey = report.detectedDate ?: current.targetDateKey,
-            drafts = report.metrics,
-            errorMessage = if (report.metrics.isEmpty()) "未能从文字中解析到指标，请按「指标名 数值 单位」格式每行一条" else null
+            rawText = rawText,
+            targetDateKey = nextDate,
+            dateLockedByUserOrFirst = current.dateLockedByUserOrFirst || report.detectedDate != null,
+            drafts = mergedRes.merged,
+            statusNote = "文本解析新增 ${mergedRes.addedCount} 项" + if (mergedRes.deduplicatedCount > 0) "，去重 ${mergedRes.deduplicatedCount} 项" else "",
+            errorMessage = if (mergedRes.merged.isEmpty()) "未能从文字中解析到指标，请按「指标名 数值 单位」格式每行一条" else null
         )
     }
 
     fun updateLabScanDate(dateKey: String) {
         val current = _labScanSession.value ?: return
-        _labScanSession.value = current.copy(targetDateKey = dateKey)
+        _labScanSession.value = current.copy(
+            targetDateKey = dateKey,
+            dateLockedByUserOrFirst = true,
+            alternateDetectedDate = if (current.alternateDetectedDate == dateKey) null else current.alternateDetectedDate
+        )
     }
 
     fun updateLabDrafts(newDrafts: List<ParsedLabMetricDraft>) {
@@ -194,7 +297,7 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         _labScanSession.value = current.copy(drafts = newDrafts, errorMessage = null)
     }
 
-    fun saveLabScanDrafts() {
+    fun saveLabScanDrafts(continueNext: Boolean = false) {
         val session = _labScanSession.value ?: return
         val valid = session.drafts.filter { it.metricName.isNotBlank() && (it.notApplicable || it.value != null) }
         if (valid.isEmpty()) {
@@ -208,8 +311,16 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
                 bloodTime = currentTimeHM(),
                 replaceExistingForDate = false
             )
-            _labScanSession.value = null
-            _toastMessage.emit("已保存 ${session.targetDateKey} 共 ${valid.size} 项抽血指标并更新曲线")
+            if (continueNext) {
+                _labScanSession.value = LabScanSession(
+                    targetDateKey = CareScheduleEngine.formatDateKey(LocalDate.now()),
+                    statusNote = "已保存 ${session.targetDateKey} 共 ${valid.size} 项指标，请继续选择下一份化验单截图"
+                )
+                _toastMessage.emit("已保存 ${session.targetDateKey}（${valid.size} 项），可继续录入下一份")
+            } else {
+                _labScanSession.value = null
+                _toastMessage.emit("已保存 ${session.targetDateKey} 共 ${valid.size} 项抽血指标并更新曲线")
+            }
         }
     }
 

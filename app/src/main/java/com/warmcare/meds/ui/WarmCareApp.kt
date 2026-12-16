@@ -160,10 +160,11 @@ fun WarmCareApp(viewModel: CareViewModel) {
         LabReportImportSheet(
             session = labScanSession!!,
             existingHistoryMetricNames = historyMetricNames,
-            onPickImage = { uri -> viewModel.recognizeLabReportImage(uri, labScanSession!!.targetDateKey) },
+            onAppendImages = { uris -> viewModel.appendLabReportImages(uris, labScanSession!!.targetDateKey) },
             onUpdateDate = viewModel::updateLabScanDate,
             onUpdateDrafts = viewModel::updateLabDrafts,
-            onReparseRawText = viewModel::reparseLabRawText,
+            onReparseRawText = { txt -> viewModel.appendLabRawText(txt, replaceAll = true) },
+            onClearQueue = viewModel::clearLabScanQueue,
             onSave = viewModel::saveLabScanDrafts,
             onDismiss = viewModel::closeLabScanSheet
         )

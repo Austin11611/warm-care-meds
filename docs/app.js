@@ -602,6 +602,41 @@
     return { detectedDate, metrics, rawText };
   }
 
+  /**
+   * 连续多张滚动/分页化验单截图智能追加与重叠行去重
+   */
+  function mergeLabDrafts(existing, incoming, sourceTag) {
+    const result = existing.map((x) => ({ ...x }));
+    let added = 0;
+    let deduped = 0;
+    for (const raw of incoming) {
+      const sp = matchKnownSpec(raw.metricName);
+      const canonical = sp ? sp.name : String(raw.metricName || '').trim();
+      if (!canonical) continue;
+      const item = { ...raw, metricName: canonical, sourceTag: raw.sourceTag || sourceTag };
+      const idx = result.findIndex((x) => x.metricName.toLowerCase() === canonical.toLowerCase());
+      if (idx < 0) {
+        result.push(item);
+        added++;
+      } else {
+        deduped++;
+        const prev = result[idx];
+        const preferNew = (prev.notApplicable || prev.value === null) && (!item.notApplicable && item.value !== null);
+        const value = preferNew ? item.value : prev.value;
+        const notApplicable = preferNew ? false : prev.notApplicable;
+        const unit = prev.unit || item.unit || '';
+        const refLow = prev.refLow !== null ? prev.refLow : item.refLow;
+        const refHigh = prev.refHigh !== null ? prev.refHigh : item.refHigh;
+        let flag = '';
+        if (!notApplicable && value !== null) {
+          flag = (preferNew && item.flag) || prev.flag || (refHigh !== null && value > refHigh ? 'H' : refLow !== null && value < refLow ? 'L' : '');
+        }
+        result[idx] = { ...prev, value, notApplicable, unit, refLow, refHigh, flag };
+      }
+    }
+    return { merged: result, added, deduped };
+  }
+
   // =========================================================================
   // 6. iPhone Native Calendar (.ics) Exporter & Doctor Summary Poster
   // =========================================================================
@@ -960,7 +995,18 @@
   let activeTab = 'today';
   let activeCycleTab = 1;
   let selectedMetricName = METRIC_WBC;
-  let labScanState = { dateKey: getTodayStr(), drafts: [], rawText: '', isOcrRunning: false };
+  let labScanState = {
+    dateKey: getTodayStr(),
+    dateLocked: false,
+    altDate: null,
+    sources: [],
+    drafts: [],
+    rawText: '',
+    isOcrRunning: false,
+    ocrIndex: 0,
+    ocrTotal: 0,
+    statusNote: ''
+  };
 
   function showToast(msg) {
     const wrap = document.getElementById('toastWrap');
@@ -1763,21 +1809,56 @@
     openSheet('daySheetBackdrop');
   }
 
-  // -------------------- Lab Report Scanner / iPhone Live Text Sheet --------------------
+  // -------------------- Lab Report Multi-Screenshot Continuous Scanner Sheet --------------------
   function openLabScannerSheet(initialDateKey) {
-    labScanState = { dateKey: initialDateKey || getTodayStr(), drafts: [], rawText: '', isOcrRunning: false };
+    labScanState = {
+      dateKey: initialDateKey || getTodayStr(),
+      dateLocked: false,
+      altDate: null,
+      sources: [],
+      drafts: [],
+      rawText: '',
+      isOcrRunning: false,
+      ocrIndex: 0,
+      ocrTotal: 0,
+      statusNote: ''
+    };
     renderLabScannerSheet();
     openSheet('labSheetBackdrop');
+  }
+
+  function applyParsedBatchToScan(res, sourceTag) {
+    if (res.detectedDate) {
+      if (!labScanState.dateLocked) {
+        labScanState.dateKey = res.detectedDate;
+        labScanState.dateLocked = true;
+      } else if (res.detectedDate !== labScanState.dateKey) {
+        labScanState.altDate = res.detectedDate;
+      }
+    }
+    const merged = mergeLabDrafts(labScanState.drafts, res.metrics, sourceTag);
+    labScanState.drafts = merged.merged;
+    labScanState.sources.push({ label: sourceTag, added: merged.added, dedup: merged.deduped });
+    if (res.rawText && res.rawText.trim()) {
+      labScanState.rawText = labScanState.rawText
+        ? `${labScanState.rawText}\n\n── ${sourceTag} ──\n${res.rawText.trim()}`
+        : `── ${sourceTag} ──\n${res.rawText.trim()}`;
+    }
+    return merged;
   }
 
   function renderLabScannerSheet() {
     const body = document.getElementById('labSheetBody');
     const historyNames = getAllMetricNames().filter((n) => !labScanState.drafts.some((d) => d.metricName === n));
+    const hasAny = labScanState.sources.length > 0 || labScanState.drafts.length > 0;
 
     const draftsHtml = labScanState.drafts.map((d, i) => `
       <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <strong style="font-size:14px;">${escHtml(d.metricName)} ${!d.notApplicable && d.flag ? `<span style="color:var(--rose);">${d.flag === 'H' ? '↑' : '↓'}</span>` : ''}</strong>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="font-size:14px;">${escHtml(d.metricName)} ${!d.notApplicable && d.flag ? `<span style="color:var(--rose);">${d.flag === 'H' ? '↑' : '↓'}</span>` : ''}</strong>
+            ${d.sourceTag ? `<span class="pill pill-neutral" style="padding:2px 7px;font-size:10.5px;">${escHtml(d.sourceTag)}</span>` : ''}
+          </div>
           <button type="button" style="border:none;background:none;color:var(--ink-tertiary);font-size:15px;cursor:pointer;" data-del-draft="${i}">✕</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
@@ -1787,40 +1868,66 @@
       </div>
     `).join('');
 
+    const sourcesStripHtml = labScanState.sources.length ? `
+      <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:12.5px;font-weight:700;">已连续追加 ${labScanState.sources.length} 份 · 累计 ${labScanState.drafts.length} 项指标</span>
+          <button type="button" id="btnClearLabQueue" style="border:none;background:none;color:var(--ink-secondary);font-size:12px;font-weight:600;cursor:pointer;">清空重扫</button>
+        </div>
+        <div class="chips-scroll" style="padding-bottom:0;">
+          ${labScanState.sources.map((s) => `<span class="pill pill-blood" style="font-size:11px;">${escHtml(s.label)} +${s.added}项${s.dedup ? `·去重${s.dedup}` : ''}</span>`).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    const progressPct = labScanState.ocrTotal > 0 ? Math.round((labScanState.ocrIndex / labScanState.ocrTotal) * 100) : 0;
+
     body.innerHTML = `
       <div class="sheet-handle"></div>
       <div class="sec-head">
         <div>
-          <h3 class="sec-title">医院抽血化验单识图 & 解析</h3>
-          <p class="sec-sub">iPhone 推荐：相册长按化验单照片拷贝「实况文本」，回来点剪贴板秒解析（最准最快）</p>
+          <h3 class="sec-title">多图连续识图 · 医院化验单</h3>
+          <p class="sec-sub">可一次勾选多张滚动/分页截图，或连续粘贴 iPhone 实况文本，自动追加并去重重叠行</p>
         </div>
         <button type="button" class="glass-icon-btn round-only" id="btnCloseLabSheet">✕</button>
       </div>
 
       <div class="btn-row-2">
-        <button type="button" id="btnLabClipParse" class="ios-btn ios-btn-blood">剪贴板秒解析</button>
-        <label class="ios-btn ios-btn-outline" style="cursor:pointer;">
-          选报告照片识图
-          <input type="file" id="inputLabPhoto" accept="image/*" class="hidden" />
+        <label class="ios-btn ios-btn-blood" style="cursor:pointer;">
+          ${hasAny ? '+ 继续多选截图追加' : '批量选多张截图'}
+          <input type="file" id="inputLabPhoto" accept="image/*" multiple class="hidden" ${labScanState.isOcrRunning ? 'disabled' : ''} />
         </label>
+        <button type="button" id="btnLabClipParse" class="ios-btn ios-btn-outline" ${labScanState.isOcrRunning ? 'disabled' : ''}>${hasAny ? '+ 剪贴板追加解析' : '剪贴板实况文本'}</button>
       </div>
 
-      <div class="list-row">
-        <span style="font-size:13.5px;font-weight:600;">化验单检查日期</span>
-        <input type="date" id="inputLabDate" class="ios-input tabular" style="width:155px;min-height:38px;font-size:13.5px;" value="${labScanState.dateKey}" />
+      ${sourcesStripHtml}
+
+      <div class="list-row" style="flex-direction:column;align-items:stretch;gap:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:13.5px;font-weight:600;">本次抽血统一日期</span>
+          <input type="date" id="inputLabDate" class="ios-input tabular" style="width:155px;min-height:38px;font-size:13.5px;" value="${labScanState.dateKey}" />
+        </div>
+        ${labScanState.altDate ? `<button type="button" id="btnUseAltDate" class="pill pill-blood" style="border:none;cursor:pointer;align-self:flex-start;">后续截图检测到另一日期 ${labScanState.altDate} · 点此切换</button>` : ''}
       </div>
 
-      ${labScanState.isOcrRunning ? `<div class="glass-subcard" style="text-align:center;color:var(--blood);font-weight:600;">正在加载离线中文识图引擎解析化验单，首次约需几秒...</div>` : ''}
+      ${labScanState.isOcrRunning ? `
+        <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:13px;color:var(--blood);font-weight:600;">正在连续离线识图第 ${labScanState.ocrIndex} / ${labScanState.ocrTotal} 张（已累计 ${labScanState.drafts.length} 项）...</div>
+          <div class="progress-track"><div class="progress-fill" style="width:${progressPct}%;background:var(--blood);"></div></div>
+        </div>
+      ` : (labScanState.statusNote ? `<div class="glass-subcard" style="padding:9px 12px;font-size:12.5px;color:var(--sage);font-weight:600;">${escHtml(labScanState.statusNote)}</div>` : '')}
 
-      <textarea id="labRawTextarea" class="ios-textarea" placeholder="也可直接在此粘贴化验单文字（每行一项，如：白细胞 4.5 10^9/L 3.5-9.5），点下方解析...">${escHtml(labScanState.rawText)}</textarea>
-      <button type="button" id="btnParseLabTextarea" class="ios-btn ios-btn-outline ios-btn-sm">按上方文字解析全部指标</button>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <textarea id="labRawTextarea" class="ios-textarea" placeholder="也可在此粘贴一页化验单文字后点下方「追加解析」，不会清空已提取的指标..."></textarea>
+        <button type="button" id="btnParseLabTextarea" class="ios-btn ios-btn-outline ios-btn-sm">把上方文字追加解析到列表</button>
+      </div>
 
-      ${labScanState.drafts.length ? `<div style="display:flex;flex-direction:column;gap:8px;"><strong style="font-size:13.5px;">已识别 ${labScanState.drafts.length} 项指标（可微调或标为不适用）</strong>${draftsHtml}</div>` : ''}
+      ${labScanState.drafts.length ? `<div style="display:flex;flex-direction:column;gap:8px;"><strong style="font-size:13.5px;">已累计提取 ${labScanState.drafts.length} 项指标（可微调数值或标为不适用）</strong>${draftsHtml}</div>` : ''}
 
       ${historyNames.length ? `
         <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span class="muted-text" style="font-size:12px;">本次未检的历史项目（可标为「不适用」）</span>
+            <span class="muted-text" style="font-size:12px;">全部截图未包含的历史项目（可标为「不适用」）</span>
             <button type="button" id="btnMarkAllMissingNA" style="border:none;background:none;color:var(--blood);font-weight:700;font-size:12px;cursor:pointer;">全部标为不适用</button>
           </div>
           <div class="wrap-tags">
@@ -1830,7 +1937,7 @@
       ` : ''}
 
       <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
-        <strong style="font-size:13px;">手动添加自定义指标</strong>
+        <strong style="font-size:13px;">手动补加一项指标</strong>
         <div class="btn-row-2">
           <input type="text" id="inAddMetricName" class="ios-input" style="min-height:38px;font-size:13.5px;" placeholder="指标名（如 CRP）" />
           <input type="number" step="0.01" id="inAddMetricVal" class="ios-input tabular" style="min-height:38px;font-size:13.5px;" placeholder="数值（留空=不适用）" />
@@ -1838,42 +1945,70 @@
         <button type="button" id="btnAddCustomMetric" class="ios-btn ios-btn-outline ios-btn-sm">+ 加入待保存列表</button>
       </div>
 
-      <button type="button" id="btnSaveLabDrafts" class="ios-btn ios-btn-blood" ${labScanState.drafts.length ? '' : 'disabled'}>保存 ${labScanState.drafts.length} 项指标并生成曲线</button>
+      <button type="button" id="btnSaveLabDrafts" class="ios-btn ios-btn-blood" ${labScanState.drafts.length && !labScanState.isOcrRunning ? '' : 'disabled'}>保存全部 ${labScanState.drafts.length} 项指标并生成曲线</button>
+      ${labScanState.drafts.length ? `<button type="button" id="btnSaveLabContinue" class="ios-btn ios-btn-outline blood-outline ios-btn-sm" ${labScanState.isOcrRunning ? 'disabled' : ''}>保存本次，并继续录入另一天</button>` : ''}
     `;
 
     body.querySelector('#btnCloseLabSheet').addEventListener('click', () => closeSheet('labSheetBackdrop'));
-    body.querySelector('#inputLabDate').addEventListener('change', (e) => { if (e.target.value) labScanState.dateKey = e.target.value; });
+    body.querySelector('#inputLabDate').addEventListener('change', (e) => {
+      if (e.target.value) {
+        labScanState.dateKey = e.target.value;
+        labScanState.dateLocked = true;
+        if (labScanState.altDate === e.target.value) labScanState.altDate = null;
+      }
+    });
+
+    const btnAlt = body.querySelector('#btnUseAltDate');
+    if (btnAlt) btnAlt.addEventListener('click', () => {
+      labScanState.dateKey = labScanState.altDate;
+      labScanState.dateLocked = true;
+      labScanState.altDate = null;
+      renderLabScannerSheet();
+    });
+
+    const btnClear = body.querySelector('#btnClearLabQueue');
+    if (btnClear) btnClear.addEventListener('click', () => {
+      openLabScannerSheet(labScanState.dateKey);
+    });
 
     body.querySelector('#btnLabClipParse').addEventListener('click', async () => {
       try {
         const txt = await navigator.clipboard.readText();
         if (!txt || !txt.trim()) { showToast('剪贴板为空，请先在相册长按化验单复制文字'); return; }
         const res = parseLabReportText(txt);
-        labScanState.rawText = txt;
-        if (res.detectedDate) labScanState.dateKey = res.detectedDate;
-        labScanState.drafts = res.metrics;
+        const tag = `实况${labScanState.sources.length + 1}`;
+        const m = applyParsedBatchToScan(res, tag);
+        labScanState.statusNote = `${tag} 追加 ${m.added} 项` + (m.deduped ? `，自动去重 ${m.deduped} 条重叠行` : '');
         renderLabScannerSheet();
-        showToast(res.metrics.length ? `已秒速解析 ${res.metrics.length} 项化验指标` : '已读取剪贴板文字，未自动匹配到标准行，请检查或手动添加');
+        showToast(m.added ? `已追加 ${m.added} 项指标${m.deduped ? `（去重 ${m.deduped} 项）` : ''}` : (m.deduped ? `已去重合并 ${m.deduped} 项重复指标` : '未自动匹配到标准行，请检查或手动补加'));
       } catch (_) {
-        showToast('请在下方文本框长按「粘贴」后点击解析');
+        showToast('请长按下方输入框「粘贴」后点击追加解析');
       }
     });
 
     body.querySelector('#btnParseLabTextarea').addEventListener('click', () => {
-      const txt = body.querySelector('#labRawTextarea').value;
+      const txt = body.querySelector('#labRawTextarea').value.trim();
+      if (!txt) { showToast('请先粘贴化验单文字'); return; }
       const res = parseLabReportText(txt);
-      labScanState.rawText = txt;
-      if (res.detectedDate) labScanState.dateKey = res.detectedDate;
-      labScanState.drafts = res.metrics;
+      const tag = `文本${labScanState.sources.length + 1}`;
+      const m = applyParsedBatchToScan(res, tag);
+      labScanState.statusNote = `${tag} 追加 ${m.added} 项` + (m.deduped ? `，自动去重 ${m.deduped} 条重叠行` : '');
       renderLabScannerSheet();
-      showToast(res.metrics.length ? `成功解析 ${res.metrics.length} 项指标` : '未识别到指标行，请确认每行含指标名与数值');
+      showToast(m.added ? `成功追加 ${m.added} 项指标` : '未识别到新增指标');
     });
 
     body.querySelector('#inputLabPhoto').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (!files.length) return;
       labScanState.isOcrRunning = true;
+      labScanState.ocrIndex = 1;
+      labScanState.ocrTotal = files.length;
       renderLabScannerSheet();
+
+      let worker = null;
+      let totalAdded = 0;
+      let totalDedup = 0;
       try {
         if (!window.Tesseract) {
           await new Promise((resolve, reject) => {
@@ -1884,20 +2019,27 @@
             document.head.appendChild(s);
           });
         }
-        const worker = await window.Tesseract.createWorker('chi_sim+eng');
-        const { data: { text } } = await worker.recognize(file);
-        await worker.terminate();
-        const res = parseLabReportText(text);
+        worker = await window.Tesseract.createWorker('chi_sim+eng');
+        for (let idx = 0; idx < files.length; idx++) {
+          labScanState.ocrIndex = idx + 1;
+          renderLabScannerSheet();
+          const { data: { text } } = await worker.recognize(files[idx]);
+          const res = parseLabReportText(text);
+          const tag = `图${labScanState.sources.length + 1}`;
+          const m = applyParsedBatchToScan(res, tag);
+          totalAdded += m.added;
+          totalDedup += m.deduped;
+        }
         labScanState.isOcrRunning = false;
-        labScanState.rawText = text;
-        if (res.detectedDate) labScanState.dateKey = res.detectedDate;
-        labScanState.drafts = res.metrics;
+        labScanState.statusNote = `本批识别 ${files.length} 张截图：新增 ${totalAdded} 项` + (totalDedup ? `，自动合并去重 ${totalDedup} 条重叠行` : '');
         renderLabScannerSheet();
-        showToast(res.metrics.length ? `照片识图完成，提取到 ${res.metrics.length} 项指标` : '照片已转文字，可微调上方文本后重新解析');
+        showToast(labScanState.statusNote);
       } catch (_) {
         labScanState.isOcrRunning = false;
         renderLabScannerSheet();
-        showToast('离线图片识别加载受网络影响，推荐用 iPhone 相册实况文本复制后点「剪贴板秒解析」');
+        showToast('离线图片识别加载受网络影响，推荐用 iPhone 相册实况文本复制后点「剪贴板追加解析」');
+      } finally {
+        if (worker) { try { await worker.terminate(); } catch (_) {} }
       }
     });
 
@@ -1922,17 +2064,18 @@
 
     const btnAllNA = body.querySelector('#btnMarkAllMissingNA');
     if (btnAllNA) btnAllNA.addEventListener('click', () => {
-      historyNames.forEach((n) => {
+      const additions = historyNames.map((n) => {
         const sp = KNOWN_SPECS.find((s) => s.name === n);
-        labScanState.drafts.push({ metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '' });
+        return { metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '不适用' };
       });
+      labScanState.drafts = mergeLabDrafts(labScanState.drafts, additions, '不适用').merged;
       renderLabScannerSheet();
     });
 
     body.querySelectorAll('[data-add-na]').forEach((b) => b.addEventListener('click', () => {
       const n = b.dataset.addNa;
       const sp = KNOWN_SPECS.find((s) => s.name === n);
-      labScanState.drafts.push({ metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '' });
+      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '不适用' }], '不适用').merged;
       renderLabScannerSheet();
     }));
 
@@ -1944,28 +2087,41 @@
       const name = sp ? sp.name : rawName;
       const isNA = rawVal === '';
       const val = isNA ? null : Number(rawVal);
-      labScanState.drafts.push({ metricName: name, value: val, notApplicable: isNA, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '' });
+      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: name, value: val, notApplicable: isNA, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '手动' }], '手动').merged;
       renderLabScannerSheet();
     });
 
-    body.querySelector('#btnSaveLabDrafts').addEventListener('click', () => {
+    const saveCurrentBatch = (continueNext) => {
       const dk = labScanState.dateKey;
+      const valid = labScanState.drafts.filter((d) => d.metricName && (d.notApplicable || d.value !== null));
+      if (!valid.length) return;
       const rec = appState.dailyRecords[dk] ? { ...appState.dailyRecords[dk] } : createEmptyDay();
       const map = new Map((rec.labMetrics || []).map((m) => [m.metricName, m]));
-      labScanState.drafts.forEach((d) => {
-        if (d.metricName && (d.notApplicable || d.value !== null)) map.set(d.metricName, { ...d });
-      });
+      valid.forEach((d) => map.set(d.metricName, { metricName: d.metricName, value: d.value, notApplicable: d.notApplicable, unit: d.unit, refLow: d.refLow, refHigh: d.refHigh, flag: d.flag }));
       rec.labMetrics = Array.from(map.values());
       rec.bloodTest = true;
       if (!rec.bloodTime) rec.bloodTime = getNowHM();
       appState.dailyRecords[dk] = normalizeRecord(rec);
-      Store.save(`保存 ${dk} 化验单 (${labScanState.drafts.length}项指标)`);
-      closeSheet('labSheetBackdrop');
-      activeTab = 'blood';
-      if (labScanState.drafts[0]) selectedMetricName = labScanState.drafts[0].metricName;
-      showToast(`已保存 ${dk} 共 ${labScanState.drafts.length} 项化验指标并更新曲线`);
-      renderApp();
-    });
+      Store.save(`保存 ${dk} 多图化验单 (${valid.length}项指标)`);
+
+      if (continueNext) {
+        openLabScannerSheet(getTodayStr());
+        labScanState.statusNote = `已保存 ${dk} 共 ${valid.length} 项，请继续多选或粘贴另一天化验单`;
+        renderLabScannerSheet();
+        showToast(`已保存 ${dk}（${valid.length}项），可继续录另一天`);
+        renderApp();
+      } else {
+        closeSheet('labSheetBackdrop');
+        activeTab = 'blood';
+        if (valid[0]) selectedMetricName = valid[0].metricName;
+        showToast(`已保存 ${dk} 共 ${valid.length} 项化验指标并更新曲线`);
+        renderApp();
+      }
+    };
+
+    body.querySelector('#btnSaveLabDrafts').addEventListener('click', () => saveCurrentBatch(false));
+    const btnCont = body.querySelector('#btnSaveLabContinue');
+    if (btnCont) btnCont.addEventListener('click', () => saveCurrentBatch(true));
   }
 
   // -------------------- Backup Import Preview Dialog --------------------
