@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,12 +25,16 @@ import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -37,8 +43,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,19 +70,25 @@ import com.warmcare.meds.ui.components.WarmPillBadge
 import com.warmcare.meds.ui.components.WarmTimePickerDialog
 import com.warmcare.meds.ui.theme.LocalWarmCareColors
 import com.warmcare.meds.viewmodel.CareUiState
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TodayCareScreen(
     uiState: CareUiState,
     onToggleCapsule: (Int) -> Unit,
     onToggleAllCapsules: () -> Unit,
+    onMarkTodaySkipped: (String) -> Unit,
+    onResumeTodayEtoposide: () -> Unit,
+    onPostponePastMedDays: (List<LocalDate>, String) -> Unit,
     onUpdateReminderTime: (String) -> Unit,
     onTogglePatch: (Int) -> Unit,
     onCheckAllPatches: (String?) -> Unit,
     onUpdatePatchSite: (String) -> Unit,
     onToggleBloodToday: () -> Unit,
+    onOpenLabScan: (String) -> Unit,
     onToggleFollowUp: () -> Unit,
     onOpenDayEditor: (String) -> Unit,
     onNavigateToBloodReview: () -> Unit,
@@ -84,11 +98,17 @@ fun TodayCareScreen(
     val today = uiState.today
     val todayKey = CareScheduleEngine.formatDateKey(today)
     val todayRec = uiState.recordsByDate[todayKey] ?: DailyCareEntity(dateKey = todayKey)
-    val role = CareScheduleEngine.getEtoposideDayRole(today, uiState.schedule)
+    val role = CareScheduleEngine.getEtoposideDayRole(today, uiState.schedule, uiState.recordsByDate)
     val fen = CareScheduleEngine.getFentanylStatusForDate(today, uiState.recordsByDate)
     val weekBlood = CareScheduleEngine.getNaturalWeekBloodInfo(today, uiState.recordsByDate)
+    val unrecordedPast = remember(today, uiState.schedule, uiState.recordsByDate) {
+        CareScheduleEngine.findUnrecordedPastMedDates(today, uiState.schedule, uiState.recordsByDate)
+    }
 
     var showReminderTimeDialog by remember { mutableStateOf(false) }
+    var showSkipReasonDialog by remember { mutableStateOf(false) }
+    var selectedSkipReason by remember { mutableStateOf("身体不适") }
+    var customSkipReason by remember { mutableStateOf("") }
 
     if (showReminderTimeDialog) {
         val initTime = CareScheduleEngine.parseTimeOrNull(uiState.config.etoposideReminderTime) ?: LocalTime.of(20, 0)
@@ -99,6 +119,65 @@ fun TodayCareScreen(
             onConfirm = { picked ->
                 showReminderTimeDialog = false
                 onUpdateReminderTime(CareScheduleEngine.formatTimeHM(picked))
+            }
+        )
+    }
+
+    if (showSkipReasonDialog) {
+        AlertDialog(
+            onDismissRequest = { showSkipReasonDialog = false },
+            title = { Text("记录今日未按时服用依托泊苷") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "标记后今日不计入 5 个服药日，后续剩余服药日、16 天休息期、第二疗程及复查日期都会自动整体后延 1 天。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CareConstants.SKIP_REASONS.forEach { reason ->
+                            val active = selectedSkipReason == reason
+                            Surface(
+                                onClick = { selectedSkipReason = reason },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (active) colors.blood else colors.elevated,
+                                border = BorderStroke(1.dp, if (active) colors.blood else colors.border)
+                            ) {
+                                Text(
+                                    text = reason,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) Color.White else colors.inkPrimary,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customSkipReason,
+                        onValueChange = { customSkipReason = it },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text("补充说明（选填）") }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val finalReason = listOf(selectedSkipReason, customSkipReason.trim())
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · ")
+                        showSkipReasonDialog = false
+                        customSkipReason = ""
+                        onMarkTodaySkipped(finalReason)
+                    }
+                ) { Text("确认暂缓并顺延疗程", fontWeight = FontWeight.Bold, color = colors.blood) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSkipReasonDialog = false }) { Text("取消") }
             }
         )
     }
@@ -127,20 +206,29 @@ fun TodayCareScreen(
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (role.inCycle) {
-                                "第${if (role.cycle == 1) "一" else "二"}疗程 · ${if (role.isMedDay) "服药第 ${role.medDayIndex}/5 天" else "休息第 ${role.restDayIndex}/16 天"}"
-                            } else {
-                                role.label
+                            text = when {
+                                role.isSkippedDay -> "第${if (role.cycle == 1) "一" else "二"}疗程 · 今日暂缓服药"
+                                role.inCycle -> "第${if (role.cycle == 1) "一" else "二"}疗程 · ${if (role.isMedDay) "服药第 ${role.medDayIndex}/5 天" else "休息第 ${role.restDayIndex}/16 天"}"
+                                else -> role.label
                             },
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.inkPrimary
                         )
                     }
-                    WarmPillBadge(
-                        text = "${uiState.stats.percent}%",
-                        containerColor = colors.etoposideSoft,
-                        contentColor = colors.etoposide
-                    )
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        WarmPillBadge(
+                            text = "${uiState.stats.percent}%",
+                            containerColor = colors.etoposideSoft,
+                            contentColor = colors.etoposide
+                        )
+                        if (uiState.schedule.totalDelayDays > 0) {
+                            WarmPillBadge(
+                                text = "已顺延 +${uiState.schedule.totalDelayDays} 天",
+                                containerColor = colors.bloodSoft,
+                                contentColor = colors.blood
+                            )
+                        }
+                    }
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,9 +286,77 @@ fun TodayCareScreen(
             }
         }
 
-        // 2. Today Etoposide Card
+        // 1.5 Unrecorded Past Med Days Auto-Postpone Helper Banner
+        if (unrecordedPast.isNotEmpty()) {
+            item {
+                WarmCard(
+                    containerColor = colors.bloodSoft,
+                    borderColor = colors.blood.copy(alpha = 0.45f)
+                ) {
+                    Text(
+                        text = "检测到前 ${unrecordedPast.size} 天（${unrecordedPast.joinToString("、") { CareScheduleEngine.formatShortMD(it) }}）未记录服依托泊苷",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.inkPrimary
+                    )
+                    Text(
+                        text = "如果当时因身体状况未按时服用，点击下方即可将这 ${unrecordedPast.size} 天记为「未按时服用」，并将剩余疗程与复查日期顺延至今日继续。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                    Button(
+                        onClick = { onPostponePastMedDays(unrecordedPast, "前几日未按时服用，顺延至今日继续") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.blood, contentColor = Color.White)
+                    ) {
+                        Text("标记前 ${unrecordedPast.size} 天未服，疗程顺延至今日继续", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
+        // 2. Today Etoposide Card (Active Med Day / Skipped Day / Rest Day)
         item {
-            if (role.isMedDay) {
+            if (role.isSkippedDay) {
+                WarmCard(
+                    containerColor = colors.surface,
+                    borderColor = colors.blood.copy(alpha = 0.45f)
+                ) {
+                    SectionHeaderRow(
+                        icon = Icons.Rounded.PauseCircleOutline,
+                        iconTint = colors.blood,
+                        iconBg = colors.bloodSoft,
+                        title = "今日已标记：未按时服用依托泊苷",
+                        subtitle = role.skipReason.ifBlank { "整体疗程与复查日已自动向后顺延" },
+                        trailing = {
+                            WarmPillBadge(
+                                text = "疗程顺延中",
+                                containerColor = colors.bloodSoft,
+                                contentColor = colors.blood
+                            )
+                        }
+                    )
+                    Text(
+                        text = "今日不计入 5 个服药日；后续一旦恢复服药，将自动从恢复当天继续计数并顺延整个疗程及复查日（当前预计复查：${CareScheduleEngine.formatChineseMDW(uiState.schedule.effectiveFollowUpDue)}）。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.inkSecondary
+                    )
+                    Button(
+                        onClick = onResumeTodayEtoposide,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.etoposide, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("今天恢复服药（改回正常服药日）", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            } else if (role.isMedDay) {
                 val takenCount = todayRec.capsuleCount
                 val remTimeStr = uiState.config.etoposideReminderTime
                 WarmCard(
@@ -231,7 +387,7 @@ fun TodayCareScreen(
                             text = if (takenCount == 4) {
                                 "今日 4 粒已全部完成打卡，请多喝温水注意休息。"
                             } else {
-                                "轻点下方胶囊逐粒记录时间，或一键打卡全部 4 粒。"
+                                "点下方胶囊打卡；若今日身体不适暂未服药，可点下方「未按时服用」自动顺延疗程。"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.inkSecondary,
@@ -310,6 +466,30 @@ fun TodayCareScreen(
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
+
+                    if (takenCount == 0) {
+                        OutlinedButton(
+                            onClick = { showSkipReasonDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, colors.blood.copy(alpha = 0.5f))
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PauseCircleOutline,
+                                contentDescription = null,
+                                tint = colors.blood,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "今日未按时服用（暂停 · 整体疗程自动后延）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.blood
+                            )
+                        }
+                    }
                 }
             } else {
                 val restHint = when {
@@ -359,7 +539,7 @@ fun TodayCareScreen(
             }
         }
 
-        // 3. Today Fentanyl Patch Card (2.5mg x 2 = 5mg, 72h exact countdown + site rotation)
+        // 3. Today Fentanyl Patch Card
         item {
             val isUrgent = fen.stage == FentanylStage.DUE_TODAY || fen.stage == FentanylStage.OVERDUE
             val badgeBg = when (fen.stage) {
@@ -430,7 +610,6 @@ fun TodayCareScreen(
                     color = colors.inkSecondary
                 )
 
-                // Smart skin rotation recommendation banner
                 if (fen.recommendedNextSite.isNotBlank() && fen.stage != FentanylStage.APPLIED_TODAY) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -460,7 +639,6 @@ fun TodayCareScreen(
                     }
                 }
 
-                // 2 patch toggle buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -480,7 +658,6 @@ fun TodayCareScreen(
                     }
                 }
 
-                // Patch site selector + 1-tap check all 2 patches
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -542,13 +719,12 @@ fun TodayCareScreen(
             }
         }
 
-        // 4. This Week Blood Test + Post-2-Cycle Hospital Review
+        // 4. This Week Blood Test (with OCR Scan) + Post-2-Cycle Hospital Review
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Blood quick card
                 WarmCard(
                     modifier = Modifier.weight(1f),
                     borderColor = if (weekBlood.count >= 2) colors.sage.copy(alpha = 0.35f) else colors.blood.copy(alpha = 0.35f)
@@ -571,7 +747,7 @@ fun TodayCareScreen(
                         )
                     }
                     Text(
-                        text = "自然周血常规",
+                        text = "抽血检查",
                         style = MaterialTheme.typography.titleMedium,
                         color = colors.inkPrimary
                     )
@@ -581,36 +757,38 @@ fun TodayCareScreen(
                         color = colors.inkSecondary
                     )
                     Button(
-                        onClick = onToggleBloodToday,
+                        onClick = { onOpenLabScan(todayKey) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(46.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (todayRec.bloodTest) colors.sage else colors.blood,
+                            containerColor = colors.blood,
                             contentColor = Color.White
                         ),
                         contentPadding = PaddingValues(horizontal = 8.dp)
                     ) {
-                        Text(
-                            text = if (todayRec.bloodTest) "今日已血检" else "打卡今日血检",
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        Icon(Icons.Rounded.DocumentScanner, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("扫化验单录入", style = MaterialTheme.typography.labelMedium)
                     }
                     OutlinedButton(
-                        onClick = { onOpenDayEditor(todayKey) },
+                        onClick = onToggleBloodToday,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp),
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, colors.border),
+                        border = BorderStroke(1.dp, if (todayRec.bloodTest) colors.sage else colors.border),
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
-                        Text("填写白细胞/血小板", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = if (todayRec.bloodTest) "今日已血检 ✓" else "快速打卡血检",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (todayRec.bloodTest) colors.sage else colors.inkPrimary
+                        )
                     }
                 }
 
-                // Follow-up quick card
                 val daysToFollow = ChronoUnit.DAYS.between(today, uiState.schedule.effectiveFollowUpDue)
                 WarmCard(
                     modifier = Modifier.weight(1f),
@@ -673,7 +851,7 @@ fun TodayCareScreen(
                         border = BorderStroke(1.dp, colors.border),
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
-                        Text("复查清单与汇总", style = MaterialTheme.typography.labelSmall)
+                        Text("指标曲线与汇总", style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -701,7 +879,7 @@ fun TodayCareScreen(
                         text = if (uiState.config.remindersEnabled) {
                             "离线提醒已开启：服药日 ${uiState.config.etoposideReminderTime} · 芬太尼满72h · 复诊前提醒"
                         } else {
-                            "本地通知提醒当前已关闭，可在「备份与设置」中随时开启"
+                            "本地通知提醒当前已关闭，可在「导入备份」中随时开启"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.inkSecondary

@@ -38,16 +38,21 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         when (intent.action) {
             Intent.ACTION_SEND -> {
-                val textExtra = intent.getStringExtra(Intent.EXTRA_TEXT)
-                if (!textExtra.isNullOrBlank()) {
-                    viewModel.parseIncomingBackupText(textExtra)
-                    return
-                }
+                val type = intent.type.orEmpty()
                 val streamUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                if (type.startsWith("image/") && streamUri != null) {
+                    viewModel.recognizeLabReportImage(streamUri)
+                    return
+                }
+                val textExtra = intent.getStringExtra(Intent.EXTRA_TEXT)
+                if (!textExtra.isNullOrBlank()) {
+                    viewModel.parseIncomingBackupText(textExtra)
+                    return
                 }
                 if (streamUri != null) {
                     readTextFromUri(streamUri)?.let { viewModel.parseIncomingBackupText(it) }

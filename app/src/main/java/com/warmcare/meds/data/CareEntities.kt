@@ -1,6 +1,7 @@
 package com.warmcare.meds.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "care_config")
@@ -45,7 +46,9 @@ data class DailyCareEntity(
     val hgb: Double? = null,
     val painScore: Int? = null,
     val symptomsCsv: String = "",
-    val note: String = ""
+    val note: String = "",
+    val etoposideSkipped: Boolean = false,
+    val etoposideSkipReason: String = ""
 ) {
     val capsules: List<Boolean>
         get() = listOf(capsule1, capsule2, capsule3, capsule4)
@@ -73,6 +76,8 @@ data class DailyCareEntity(
 
     val isEmpty: Boolean
         get() = capsuleCount == 0 &&
+            !etoposideSkipped &&
+            etoposideSkipReason.isBlank() &&
             patchCount == 0 &&
             patchSite.isBlank() &&
             !bloodTest &&
@@ -106,6 +111,22 @@ data class DailyCareEntity(
     )
 }
 
+@Entity(
+    tableName = "lab_metric_entries",
+    indices = [Index(value = ["dateKey", "metricName"], unique = true)]
+)
+data class LabMetricEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dateKey: String,
+    val metricName: String,
+    val value: Double? = null,
+    val notApplicable: Boolean = false,
+    val unit: String = "",
+    val refLow: Double? = null,
+    val refHigh: Double? = null,
+    val flag: String = "" // "", "H", "L"
+)
+
 @Entity(tableName = "backup_snapshots")
 data class BackupSnapshotEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -115,6 +136,27 @@ data class BackupSnapshotEntity(
 )
 
 object CareConstants {
+    const val METRIC_WBC = "白细胞 (WBC)"
+    const val METRIC_ANC = "中性粒细胞 (ANC)"
+    const val METRIC_PLT = "血小板 (PLT)"
+    const val METRIC_HGB = "血红蛋白 (HGB)"
+
+    val CORE_BLOOD_METRICS = listOf(
+        METRIC_WBC,
+        METRIC_ANC,
+        METRIC_PLT,
+        METRIC_HGB
+    )
+
+    val SKIP_REASONS = listOf(
+        "身体不适",
+        "发热",
+        "白细胞偏低",
+        "恶心乏力",
+        "遵医嘱暂缓",
+        "忘记服药"
+    )
+
     val SYMPTOM_TAGS = listOf(
         "精神良好",
         "食欲正常",

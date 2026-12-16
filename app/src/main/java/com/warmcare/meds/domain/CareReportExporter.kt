@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.warmcare.meds.data.CareConfigEntity
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.LabMetricEntity
 import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDate
@@ -76,10 +77,11 @@ object CareReportExporter {
     fun shareSummaryPoster(
         context: Context,
         config: CareConfigEntity,
-        recordsByDate: Map<String, DailyCareEntity>
+        recordsByDate: Map<String, DailyCareEntity>,
+        labMetrics: List<LabMetricEntity> = emptyList()
     ): Boolean {
         return runCatching {
-            val bitmap = renderSummaryBitmap(config, recordsByDate)
+            val bitmap = renderSummaryBitmap(config, recordsByDate, labMetrics)
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
             val dateStr = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
             val file = File(dir, "暖程药记_复诊汇总_$dateStr.png")
@@ -108,13 +110,15 @@ object CareReportExporter {
 
     private fun renderSummaryBitmap(
         config: CareConfigEntity,
-        recordsByDate: Map<String, DailyCareEntity>
+        recordsByDate: Map<String, DailyCareEntity>,
+        labMetrics: List<LabMetricEntity>
     ): Bitmap {
         val today = LocalDate.now()
-        val sch = CareScheduleEngine.getCycleSchedule(config)
+        val sch = CareScheduleEngine.getCycleSchedule(config, recordsByDate)
         val stats = CareScheduleEngine.computeProgressStats(config, recordsByDate)
         val fen = CareScheduleEngine.getFentanylStatusForDate(today, recordsByDate)
         val bloodList = recordsByDate.values.filter { it.bloodTest }.sortedByDescending { it.dateKey }.take(6)
+        val labsByDate = labMetrics.groupBy { it.dateKey }
 
         val width = 1080
         val height = 1520 + (bloodList.size * 76)
@@ -239,14 +243,20 @@ object CareReportExporter {
             canvas.drawText("暂无血检记录，建议自然周每周检查 2 次。", 92f, by, bodyPaint)
         } else {
             bloodList.forEach { r ->
-                val metrics = buildList {
-                    r.wbc?.let { add("WBC ${CareScheduleEngine.formatMetric(it)}") }
-                    r.anc?.let { add("ANC ${CareScheduleEngine.formatMetric(it)}") }
-                    r.plt?.let { add("PLT ${CareScheduleEngine.formatMetric(it)}") }
-                    r.hgb?.let { add("HGB ${CareScheduleEngine.formatMetric(it)}") }
-                }.joinToString("  ")
-                val info = listOf(metrics, r.bloodNotes).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "已完成血常规检查" }
-                canvas.drawText("${r.dateKey}   ${info.take(36)}", 92f, by, bodyPaint)
+                val dynamicStr = labsByDate[r.dateKey].orEmpty().take(4).joinToString("  ") { m ->
+                    if (m.notApplicable) "${m.metricName.substringBefore(" ")}:不适用"
+                    else "${m.metricName.substringBefore(" ")} ${m.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""}"
+                }
+                val fallbackMetrics = if (dynamicStr.isBlank()) {
+                    buildList {
+                        r.wbc?.let { add("WBC ${CareScheduleEngine.formatMetric(it)}") }
+                        r.anc?.let { add("ANC ${CareScheduleEngine.formatMetric(it)}") }
+                        r.plt?.let { add("PLT ${CareScheduleEngine.formatMetric(it)}") }
+                        r.hgb?.let { add("HGB ${CareScheduleEngine.formatMetric(it)}") }
+                    }.joinToString("  ")
+                } else dynamicStr
+                val info = listOf(fallbackMetrics, r.bloodNotes).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "已完成血常规检查" }
+                canvas.drawText("${r.dateKey}   ${info.take(40)}", 92f, by, bodyPaint)
                 by += 72f
             }
         }

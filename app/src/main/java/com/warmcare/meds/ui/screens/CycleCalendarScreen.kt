@@ -139,7 +139,11 @@ fun CycleCalendarScreen(
                     iconTint = colors.etoposide,
                     iconBg = colors.etoposideSoft,
                     title = "自然周全景记录表",
-                    subtitle = "轻点任意一天即可补录依托泊苷、芬太尼、血检与体感"
+                    subtitle = if (sch.totalDelayDays > 0) {
+                        "因暂停/未按时服用，整体疗程已顺延 +${sch.totalDelayDays} 天 · 轻点任意日期可调整"
+                    } else {
+                        "轻点任意一天即可补录依托泊苷、未按时服用顺延、芬太尼与血检"
+                    }
                 )
 
                 // Start date pickers
@@ -275,7 +279,7 @@ fun CycleCalendarScreen(
                         val date = monday.plusDays(i.toLong())
                         val key = CareScheduleEngine.formatDateKey(date)
                         val rec = uiState.recordsByDate[key]
-                        val role = CareScheduleEngine.getEtoposideDayRole(date, sch)
+                        val role = CareScheduleEngine.getEtoposideDayRole(date, sch, uiState.recordsByDate)
                         val fen = CareScheduleEngine.getFentanylStatusForDate(date, uiState.recordsByDate)
                         val isToday = date == today
                         val inActiveCycle = role.cycle == activeCycle
@@ -284,6 +288,7 @@ fun CycleCalendarScreen(
 
                         val bgColor = when {
                             !inActiveCycle -> colors.elevated.copy(alpha = 0.45f)
+                            role.isSkippedDay -> colors.bloodSoft
                             role.isMedDay && capCount == 4 -> colors.sageSoft
                             role.isMedDay -> colors.etoposideSoft
                             else -> colors.elevated.copy(alpha = 0.85f)
@@ -320,6 +325,7 @@ fun CycleCalendarScreen(
                                 ) {
                                     // Etoposide tag
                                     val medText = when {
+                                        role.isSkippedDay -> "暂缓"
                                         role.inCycle && role.isMedDay -> if (capCount == 4) "药4/4" else "药$capCount/4"
                                         role.inCycle -> "休D${role.restDayIndex}"
                                         else -> ""
@@ -327,15 +333,15 @@ fun CycleCalendarScreen(
                                     if (medText.isNotEmpty()) {
                                         TinyCalendarTag(
                                             text = medText,
-                                            bg = if (role.isMedDay) {
-                                                if (capCount == 4) colors.sage.copy(alpha = 0.2f) else colors.etoposide.copy(alpha = 0.2f)
-                                            } else {
-                                                colors.surface.copy(alpha = 0.7f)
+                                            bg = when {
+                                                role.isSkippedDay -> colors.blood.copy(alpha = 0.26f)
+                                                role.isMedDay -> if (capCount == 4) colors.sage.copy(alpha = 0.2f) else colors.etoposide.copy(alpha = 0.2f)
+                                                else -> colors.surface.copy(alpha = 0.7f)
                                             },
-                                            fg = if (role.isMedDay) {
-                                                if (capCount == 4) colors.sage else colors.etoposide
-                                            } else {
-                                                colors.inkMuted
+                                            fg = when {
+                                                role.isSkippedDay -> colors.blood
+                                                role.isMedDay -> if (capCount == 4) colors.sage else colors.etoposide
+                                                else -> colors.inkMuted
                                             }
                                         )
                                     }

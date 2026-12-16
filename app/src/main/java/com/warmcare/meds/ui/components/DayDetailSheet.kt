@@ -23,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.LabMetricEntity
 import com.warmcare.meds.domain.CareScheduleEngine
 import com.warmcare.meds.domain.CycleSchedule
 import com.warmcare.meds.ui.theme.LocalWarmCareColors
@@ -66,19 +69,24 @@ import kotlin.math.roundToInt
 fun DayDetailSheet(
     dateKey: String,
     initialRecord: DailyCareEntity,
+    dayLabMetrics: List<LabMetricEntity>,
+    allRecordsByDate: Map<String, DailyCareEntity>,
     schedule: CycleSchedule,
     recommendedSite: String,
     defaultReminderTime: String,
+    onOpenLabScanForDate: (String) -> Unit,
     onDismiss: () -> Unit,
     onSave: (DailyCareEntity) -> Unit
 ) {
     val colors = LocalWarmCareColors.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val date = CareScheduleEngine.parseDateOrDefault(dateKey)
-    val role = CareScheduleEngine.getEtoposideDayRole(date, schedule)
+    val role = CareScheduleEngine.getEtoposideDayRole(date, schedule, allRecordsByDate)
 
     var capsules by remember(dateKey) { mutableStateOf(initialRecord.capsules) }
     var capsuleTimes by remember(dateKey) { mutableStateOf(initialRecord.capsuleTimes) }
+    var etoposideSkipped by remember(dateKey) { mutableStateOf(initialRecord.etoposideSkipped) }
+    var etoposideSkipReason by remember(dateKey) { mutableStateOf(initialRecord.etoposideSkipReason) }
     var patches by remember(dateKey) { mutableStateOf(initialRecord.patches) }
     var patchTimes by remember(dateKey) { mutableStateOf(initialRecord.patchTimes) }
     var patchSite by remember(dateKey) { mutableStateOf(initialRecord.patchSite) }
@@ -95,7 +103,7 @@ fun DayDetailSheet(
     var note by remember(dateKey) { mutableStateOf(initialRecord.note) }
 
     var siteMenuExpanded by remember { mutableStateOf(false) }
-    var pickingTimeTarget by remember { mutableStateOf<String?>(null) } // "cap", "patch", "blood"
+    var pickingTimeTarget by remember { mutableStateOf<String?>(null) }
 
     if (pickingTimeTarget != null) {
         val currentStr = when (pickingTimeTarget) {
@@ -147,8 +155,16 @@ fun DayDetailSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     WarmPillBadge(
                         text = role.label,
-                        containerColor = if (role.isMedDay) colors.etoposideSoft else colors.elevated,
-                        contentColor = if (role.isMedDay) colors.etoposide else colors.inkSecondary
+                        containerColor = when {
+                            role.isSkippedDay -> colors.bloodSoft
+                            role.isMedDay -> colors.etoposideSoft
+                            else -> colors.elevated
+                        },
+                        contentColor = when {
+                            role.isSkippedDay -> colors.blood
+                            role.isMedDay -> colors.etoposide
+                            else -> colors.inkSecondary
+                        }
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -162,7 +178,7 @@ fun DayDetailSheet(
                 }
             }
 
-            // 1. Etoposide 4 capsules + time
+            // 1. Etoposide 4 capsules + Missed-Dose Delay Toggle
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -187,6 +203,8 @@ fun DayDetailSheet(
                                 } else {
                                     capsules = listOf(true, true, true, true)
                                     capsuleTimes = capsuleTimes.map { it.ifBlank { defaultReminderTime } }
+                                    etoposideSkipped = false
+                                    etoposideSkipReason = ""
                                 }
                             }
                         ) {
@@ -212,6 +230,10 @@ fun DayDetailSheet(
                                     nextT[i] = if (next[i]) nextT[i].ifBlank { defaultReminderTime } else ""
                                     capsules = next
                                     capsuleTimes = nextT
+                                    if (next.any { it }) {
+                                        etoposideSkipped = false
+                                        etoposideSkipReason = ""
+                                    }
                                 },
                             shape = RoundedCornerShape(14.dp),
                             color = if (on) colors.etoposide else colors.elevated
@@ -222,6 +244,90 @@ fun DayDetailSheet(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (on) Color.White else colors.inkPrimary
                                 )
+                            }
+                        }
+                    }
+                }
+
+                // Missed-dose / Postpone toggle
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (etoposideSkipped) colors.bloodSoft else colors.elevated.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, if (etoposideSkipped) colors.blood.copy(alpha = 0.5f) else colors.border)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val nextSkip = !etoposideSkipped
+                                    etoposideSkipped = nextSkip
+                                    if (nextSkip) {
+                                        capsules = listOf(false, false, false, false)
+                                        capsuleTimes = listOf("", "", "", "")
+                                    } else {
+                                        etoposideSkipReason = ""
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PauseCircleOutline,
+                                contentDescription = null,
+                                tint = if (etoposideSkipped) colors.blood else colors.inkSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (etoposideSkipped) "已标记：当日未按时服用（整体疗程自动后延）" else "标记当日未按时服用依托泊苷（疗程顺延）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (etoposideSkipped) colors.blood else colors.inkPrimary
+                                )
+                                Text(
+                                    text = "不计入 5 个服药日，后续恢复服药后整体疗程与复查自动顺延",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary
+                                )
+                            }
+                            Checkbox(
+                                checked = etoposideSkipped,
+                                onCheckedChange = { nextSkip ->
+                                    etoposideSkipped = nextSkip
+                                    if (nextSkip) {
+                                        capsules = listOf(false, false, false, false)
+                                        capsuleTimes = listOf("", "", "", "")
+                                    } else {
+                                        etoposideSkipReason = ""
+                                    }
+                                }
+                            )
+                        }
+
+                        if (etoposideSkipped) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CareConstants.SKIP_REASONS.forEach { reason ->
+                                    val active = etoposideSkipReason == reason
+                                    Surface(
+                                        onClick = { etoposideSkipReason = if (active) "" else reason },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (active) colors.blood else colors.surface,
+                                        border = BorderStroke(1.dp, if (active) colors.blood else colors.border)
+                                    ) {
+                                        Text(
+                                            text = reason,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (active) Color.White else colors.inkPrimary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -342,7 +448,7 @@ fun DayDetailSheet(
                 }
             }
 
-            // 3. Blood Test & Structured CBC Inputs
+            // 3. Blood Test & OCR Scan Shortcut + Structured Core Fields + Scanned Dynamic Chips
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = colors.bloodSoft.copy(alpha = 0.55f),
@@ -384,6 +490,42 @@ fun DayDetailSheet(
                         }
                     }
 
+                    OutlinedButton(
+                        onClick = {
+                            onDismiss()
+                            onOpenLabScanForDate(dateKey)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, colors.blood.copy(alpha = 0.55f))
+                    ) {
+                        Icon(Icons.Rounded.DocumentScanner, contentDescription = null, tint = colors.blood, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("拍 / 选当日医院化验单自动识别全部指标", style = MaterialTheme.typography.labelMedium, color = colors.blood)
+                    }
+
+                    if (dayLabMetrics.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            dayLabMetrics.forEach { m ->
+                                val label = if (m.notApplicable) {
+                                    "${m.metricName}: 不适用"
+                                } else {
+                                    "${m.metricName}: ${m.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""} ${m.unit}"
+                                }
+                                WarmPillBadge(
+                                    text = label.trim(),
+                                    containerColor = colors.surface,
+                                    contentColor = if (m.notApplicable) colors.inkMuted else colors.inkPrimary
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -409,7 +551,7 @@ fun DayDetailSheet(
                 }
             }
 
-            // 4. Pain Score (optional, for Fentanyl efficacy)
+            // 4. Pain Score
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -489,7 +631,8 @@ fun DayDetailSheet(
                     val ancVal = ancText.trim().toDoubleOrNull()
                     val pltVal = pltText.trim().toDoubleOrNull()
                     val hgbVal = hgbText.trim().toDoubleOrNull()
-                    val finalBlood = bloodTest || wbcVal != null || ancVal != null || pltVal != null || hgbVal != null
+                    val finalBlood = bloodTest || wbcVal != null || ancVal != null || pltVal != null || hgbVal != null || dayLabMetrics.isNotEmpty()
+                    val anyCap = capsules.any { it }
                     val saved = DailyCareEntity(
                         dateKey = dateKey,
                         bloodTest = finalBlood,
@@ -500,7 +643,9 @@ fun DayDetailSheet(
                         plt = pltVal,
                         hgb = hgbVal,
                         painScore = if (hasPainScore) painScore else null,
-                        note = note.trim()
+                        note = note.trim(),
+                        etoposideSkipped = if (anyCap) false else etoposideSkipped,
+                        etoposideSkipReason = if (anyCap || !etoposideSkipped) "" else etoposideSkipReason.trim()
                     )
                         .withCapsules(capsules, capsuleTimes)
                         .withPatches(patches, patchTimes, patchSite)
@@ -518,7 +663,7 @@ fun DayDetailSheet(
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("保存当日记录并自动备份", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("保存当日记录并自动更新疗程", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
     }

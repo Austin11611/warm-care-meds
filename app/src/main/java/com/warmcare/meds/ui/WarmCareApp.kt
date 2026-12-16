@@ -1,6 +1,5 @@
 package com.warmcare.meds.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,12 +11,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Medication
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -53,6 +52,7 @@ import com.warmcare.meds.data.DailyCareEntity
 import com.warmcare.meds.domain.CareScheduleEngine
 import com.warmcare.meds.ui.adaptive.rememberFoldableLayoutState
 import com.warmcare.meds.ui.components.DayDetailSheet
+import com.warmcare.meds.ui.components.LabReportImportSheet
 import com.warmcare.meds.ui.screens.BackupAndImportScreen
 import com.warmcare.meds.ui.screens.BloodAndReviewScreen
 import com.warmcare.meds.ui.screens.CycleCalendarScreen
@@ -72,6 +72,7 @@ fun WarmCareApp(viewModel: CareViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val pendingImport by viewModel.pendingImport.collectAsState()
     val editingDateKey by viewModel.editingDateKey.collectAsState()
+    val labScanSession by viewModel.labScanSession.collectAsState()
     val foldable = rememberFoldableLayoutState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -93,7 +94,7 @@ fun WarmCareApp(viewModel: CareViewModel) {
         }
     }
 
-    // Incoming backup preview dialog (from WeChat share, file picker, or clipboard!)
+    // Incoming backup preview dialog
     if (pendingImport != null) {
         val payload = pendingImport!!
         val totalCap = payload.records.sumOf { it.capsuleCount }
@@ -115,7 +116,7 @@ fun WarmCareApp(viewModel: CareViewModel) {
                             "共包含 ${payload.records.size} 天记录：\n" +
                             "• 依托泊苷累计：$totalCap 粒\n" +
                             "• 芬太尼换贴：$totalPatch 次\n" +
-                            "• 血常规记录：$totalBlood 次",
+                            "• 血常规记录：$totalBlood 次（含 ${payload.labMetrics.size} 项化验指标）",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkPrimary
                     )
@@ -151,20 +152,41 @@ fun WarmCareApp(viewModel: CareViewModel) {
         )
     }
 
+    // Lab Report OCR Scan & Review Bottom Sheet
+    if (labScanSession != null) {
+        val historyMetricNames = remember(uiState.labMetrics) {
+            uiState.labMetrics.map { it.metricName }.distinct()
+        }
+        LabReportImportSheet(
+            session = labScanSession!!,
+            existingHistoryMetricNames = historyMetricNames,
+            onPickImage = { uri -> viewModel.recognizeLabReportImage(uri, labScanSession!!.targetDateKey) },
+            onUpdateDate = viewModel::updateLabScanDate,
+            onUpdateDrafts = viewModel::updateLabDrafts,
+            onReparseRawText = viewModel::reparseLabRawText,
+            onSave = viewModel::saveLabScanDrafts,
+            onDismiss = viewModel::closeLabScanSheet
+        )
+    }
+
     // Day detail modal bottom sheet
     if (editingDateKey != null) {
         val dateKey = editingDateKey!!
         val date = CareScheduleEngine.parseDateOrDefault(dateKey)
         val initialRec = uiState.recordsByDate[dateKey] ?: DailyCareEntity(dateKey = dateKey)
+        val dayLabs = uiState.labMetrics.filter { it.dateKey == dateKey }
         val recommendedSite = CareScheduleEngine.getFentanylStatusForDate(date, uiState.recordsByDate).recommendedNextSite
 
         DayDetailSheet(
             dateKey = dateKey,
             initialRecord = initialRec,
+            dayLabMetrics = dayLabs,
+            allRecordsByDate = uiState.recordsByDate,
             schedule = uiState.schedule,
             recommendedSite = recommendedSite,
             defaultReminderTime = uiState.config.etoposideReminderTime,
-            onDismiss = { viewModel.closeDayEditor() },
+            onOpenLabScanForDate = viewModel::openLabScanSheet,
+            onDismiss = viewModel::closeDayEditor,
             onSave = { viewModel.saveDayRecord(it) }
         )
     }
@@ -178,6 +200,7 @@ fun WarmCareApp(viewModel: CareViewModel) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             WarmCareTopBar(
+                onQuickScanClick = { viewModel.openLabScanSheet(CareScheduleEngine.formatDateKey(uiState.today)) },
                 onQuickImportClick = { selectedTab = 3 }
             )
         },
@@ -200,7 +223,6 @@ fun WarmCareApp(viewModel: CareViewModel) {
         }
     ) { innerPadding ->
         if (foldable.isExpandedWidth) {
-            // Galaxy Z Fold8 unfolded dual-pane layout!
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -221,7 +243,6 @@ fun WarmCareApp(viewModel: CareViewModel) {
                     }
                 }
 
-                // Dual-pane when on Today or Calendar: Today on left, Calendar/Blood on right!
                 if (selectedTab == 0 || selectedTab == 1) {
                     Row(
                         modifier = Modifier
@@ -233,11 +254,15 @@ fun WarmCareApp(viewModel: CareViewModel) {
                             uiState = uiState,
                             onToggleCapsule = viewModel::toggleTodayCapsule,
                             onToggleAllCapsules = viewModel::toggleAllTodayCapsules,
+                            onMarkTodaySkipped = viewModel::markTodayEtoposideSkipped,
+                            onResumeTodayEtoposide = viewModel::resumeTodayEtoposide,
+                            onPostponePastMedDays = viewModel::postponeUnrecordedPastMedDaysToToday,
                             onUpdateReminderTime = viewModel::updateEtoposideReminderTime,
                             onTogglePatch = viewModel::toggleTodayPatch,
                             onCheckAllPatches = viewModel::checkAllTodayPatches,
                             onUpdatePatchSite = viewModel::updateTodayPatchSite,
                             onToggleBloodToday = viewModel::toggleTodayBloodTest,
+                            onOpenLabScan = viewModel::openLabScanSheet,
                             onToggleFollowUp = viewModel::toggleFollowUpCompleted,
                             onOpenDayEditor = viewModel::openDayEditor,
                             onNavigateToBloodReview = { selectedTab = 2 },
@@ -263,6 +288,8 @@ fun WarmCareApp(viewModel: CareViewModel) {
                             2 -> BloodAndReviewScreen(
                                 uiState = uiState,
                                 onOpenDayEditor = viewModel::openDayEditor,
+                                onOpenLabScan = viewModel::openLabScanSheet,
+                                onToggleMetricNotApplicable = viewModel::toggleLabMetricNotApplicable,
                                 onUpdateCustomFollowUp = viewModel::updateCustomFollowUpTarget,
                                 onToggleFollowUpCompleted = viewModel::toggleFollowUpCompleted,
                                 onToggleChecklistItem = viewModel::toggleChecklistItem,
@@ -283,7 +310,6 @@ fun WarmCareApp(viewModel: CareViewModel) {
                 }
             }
         } else {
-            // Compact Slab phone / Z Fold8 cover screen
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -294,11 +320,15 @@ fun WarmCareApp(viewModel: CareViewModel) {
                         uiState = uiState,
                         onToggleCapsule = viewModel::toggleTodayCapsule,
                         onToggleAllCapsules = viewModel::toggleAllTodayCapsules,
+                        onMarkTodaySkipped = viewModel::markTodayEtoposideSkipped,
+                        onResumeTodayEtoposide = viewModel::resumeTodayEtoposide,
+                        onPostponePastMedDays = viewModel::postponeUnrecordedPastMedDaysToToday,
                         onUpdateReminderTime = viewModel::updateEtoposideReminderTime,
                         onTogglePatch = viewModel::toggleTodayPatch,
                         onCheckAllPatches = viewModel::checkAllTodayPatches,
                         onUpdatePatchSite = viewModel::updateTodayPatchSite,
                         onToggleBloodToday = viewModel::toggleTodayBloodTest,
+                        onOpenLabScan = viewModel::openLabScanSheet,
                         onToggleFollowUp = viewModel::toggleFollowUpCompleted,
                         onOpenDayEditor = viewModel::openDayEditor,
                         onNavigateToBloodReview = { selectedTab = 2 },
@@ -316,6 +346,8 @@ fun WarmCareApp(viewModel: CareViewModel) {
                     2 -> BloodAndReviewScreen(
                         uiState = uiState,
                         onOpenDayEditor = viewModel::openDayEditor,
+                        onOpenLabScan = viewModel::openLabScanSheet,
+                        onToggleMetricNotApplicable = viewModel::toggleLabMetricNotApplicable,
                         onUpdateCustomFollowUp = viewModel::updateCustomFollowUpTarget,
                         onToggleFollowUpCompleted = viewModel::toggleFollowUpCompleted,
                         onToggleChecklistItem = viewModel::toggleChecklistItem,
@@ -339,6 +371,7 @@ fun WarmCareApp(viewModel: CareViewModel) {
 
 @Composable
 private fun WarmCareTopBar(
+    onQuickScanClick: () -> Unit,
     onQuickImportClick: () -> Unit
 ) {
     val colors = LocalWarmCareColors.current
@@ -351,11 +384,11 @@ private fun WarmCareTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "暖程药记",
                     style = MaterialTheme.typography.headlineSmall,
@@ -363,33 +396,59 @@ private fun WarmCareTopBar(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "依托泊苷双疗程 · 芬太尼贴 · 血检复查",
+                    text = "依托泊苷 · 芬太尼 · 化验单识图",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.inkSecondary
                 )
             }
-            Surface(
-                onClick = onQuickImportClick,
-                shape = RoundedCornerShape(999.dp),
-                color = colors.etoposideSoft
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    onClick = onQuickScanClick,
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.bloodSoft
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.CloudSync,
-                        contentDescription = "导入备份",
-                        tint = colors.etoposide,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "导入旧数据",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.etoposide,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DocumentScanner,
+                            contentDescription = "扫化验单",
+                            tint = colors.blood,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "扫化验单",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.blood,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onQuickImportClick,
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.etoposideSoft
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudSync,
+                            contentDescription = "导入",
+                            tint = colors.etoposide,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "导入",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.etoposide,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }

@@ -67,8 +67,8 @@ object CareReminderScheduler {
 
         val now = LocalDateTime.now()
         val today = now.toLocalDate()
-        val sch = CareScheduleEngine.getCycleSchedule(config)
         val recordsMap = records.associateBy { it.dateKey }
+        val sch = CareScheduleEngine.getCycleSchedule(config, recordsMap)
 
         // 1. Next Etoposide medication day reminder
         if (config.etoposideReminderEnabled) {

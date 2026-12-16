@@ -1,17 +1,20 @@
 package com.warmcare.meds.domain
 
 import com.warmcare.meds.data.CareConfigEntity
+import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.LabMetricEntity
 
 data class ParsedBackupPayload(
     val config: CareConfigEntity,
     val records: List<DailyCareEntity>,
+    val labMetrics: List<LabMetricEntity> = emptyList(),
     val sourceFormatLabel: String
 )
 
 /**
  * 100% 兼容原 Gemini HTML 网页版 (version 5) 的 JSON 备份编解码器。
- * 纯 Kotlin 实现，无第三方依赖，同时支持从微信带前后说明文字的消息中智能提取 JSON。
+ * v1.1.0 扩展支持 etoposideSkipped/etoposideSkipReason 及动态化验指标 labMetrics（含“不适用”）。
  */
 object BackupJsonCodec {
 
@@ -19,12 +22,13 @@ object BackupJsonCodec {
 
     fun exportToJson(
         config: CareConfigEntity,
-        records: List<DailyCareEntity>
+        records: List<DailyCareEntity>,
+        labMetrics: List<LabMetricEntity> = emptyList()
     ): String {
-        val sb = StringBuilder(2048)
+        val sb = StringBuilder(3072)
         sb.append("{\n")
         sb.append("  \"version\": 5,\n")
-        sb.append("  \"appSource\": \"WarmCareMeds-Android\",\n")
+        sb.append("  \"appSource\": \"WarmCareMeds-Android-v1.1\",\n")
         sb.append("  \"dataRevision\": \"2026-11-27-v5-offline-fast\",\n")
         sb.append("  \"updatedAt\": ${config.updatedAt},\n")
         sb.append("  \"cycle1Start\": ${quote(config.cycle1Start)},\n")
@@ -37,11 +41,14 @@ object BackupJsonCodec {
         sb.append("  \"autoDownloadDaily\": true,\n")
         sb.append("  \"dailyRecords\": {\n")
 
-        val sorted = records.filter { !it.isEmpty }.sortedBy { it.dateKey }
+        val labsByDate = labMetrics.groupBy { it.dateKey }
+        val sorted = records.filter { !it.isEmpty || labsByDate.containsKey(it.dateKey) }.sortedBy { it.dateKey }
         sorted.forEachIndexed { idx, r ->
             sb.append("    ${quote(r.dateKey)}: {\n")
             sb.append("      \"capsules\": [${r.capsule1}, ${r.capsule2}, ${r.capsule3}, ${r.capsule4}],\n")
             sb.append("      \"capsuleTimes\": [${quote(r.capsuleTime1)}, ${quote(r.capsuleTime2)}, ${quote(r.capsuleTime3)}, ${quote(r.capsuleTime4)}],\n")
+            sb.append("      \"etoposideSkipped\": ${r.etoposideSkipped},\n")
+            sb.append("      \"etoposideSkipReason\": ${quote(r.etoposideSkipReason)},\n")
             sb.append("      \"patches\": [${r.patch1}, ${r.patch2}],\n")
             sb.append("      \"patchTimes\": [${quote(r.patchTime1)}, ${quote(r.patchTime2)}],\n")
             sb.append("      \"patchSite\": ${quote(r.patchSite)},\n")
@@ -53,6 +60,24 @@ object BackupJsonCodec {
             if (r.plt != null) sb.append("      \"plt\": ${r.plt},\n")
             if (r.hgb != null) sb.append("      \"hgb\": ${r.hgb},\n")
             if (r.painScore != null) sb.append("      \"painScore\": ${r.painScore},\n")
+            val dayLabs = labsByDate[r.dateKey].orEmpty()
+            if (dayLabs.isNotEmpty()) {
+                sb.append("      \"labMetrics\": [\n")
+                dayLabs.forEachIndexed { lIdx, m ->
+                    sb.append("        {")
+                    sb.append("\"metricName\": ${quote(m.metricName)}, ")
+                    sb.append("\"value\": ${m.value?.toString() ?: "null"}, ")
+                    sb.append("\"notApplicable\": ${m.notApplicable}, ")
+                    sb.append("\"unit\": ${quote(m.unit)}, ")
+                    sb.append("\"refLow\": ${m.refLow?.toString() ?: "null"}, ")
+                    sb.append("\"refHigh\": ${m.refHigh?.toString() ?: "null"}, ")
+                    sb.append("\"flag\": ${quote(m.flag)}")
+                    sb.append("}")
+                    if (lIdx < dayLabs.lastIndex) sb.append(",")
+                    sb.append("\n")
+                }
+                sb.append("      ],\n")
+            }
             val symArr = r.symptoms.joinToString(", ") { quote(it) }
             sb.append("      \"symptoms\": [$symArr],\n")
             sb.append("      \"note\": ${quote(r.note)}\n")
@@ -73,7 +98,6 @@ object BackupJsonCodec {
             val root = MiniJsonParser(extracted).parseValue() as? Map<*, *>
                 ?: throw IllegalArgumentException("备份根节点不是有效的 JSON 对象")
 
-            // Support localStorage envelope { checksum, payload: "{...}" } if user copied raw storage
             val actualRoot: Map<*, *> = if (root["payload"] is String && root["dailyRecords"] == null) {
                 MiniJsonParser(root["payload"] as String).parseValue() as? Map<*, *>
                     ?: throw IllegalArgumentException("镜像备份负载格式无效")
@@ -102,6 +126,8 @@ object BackupJsonCodec {
                 ?: throw IllegalArgumentException("备份中缺少 dailyRecords 字段，请确认这是本系统或原网页版导出的备份")
 
             val parsedRecords = mutableListOf<DailyCareEntity>()
+            val parsedLabs = mutableListOf<LabMetricEntity>()
+
             recordsMap.forEach { (k, v) ->
                 val dateKey = k?.toString()?.trim().orEmpty()
                 if (!DATE_REGEX.matches(dateKey)) return@forEach
@@ -119,6 +145,39 @@ object BackupJsonCodec {
                 val plt = obj.doubleOrNull("plt") ?: extractMetricFromNotes(bloodNotes, listOf("血小板", "PLT", "plt"))
                 val hgb = obj.doubleOrNull("hgb") ?: extractMetricFromNotes(bloodNotes, listOf("血红蛋白", "血色素", "HGB", "Hb", "hgb"))
 
+                val dayLabsFromJson = (obj["labMetrics"] as? List<*>)?.mapNotNull { rawItem ->
+                    val m = rawItem as? Map<*, *> ?: return@mapNotNull null
+                    val name = m.str("metricName")
+                    if (name.isBlank()) return@mapNotNull null
+                    LabMetricEntity(
+                        dateKey = dateKey,
+                        metricName = name,
+                        value = m.doubleOrNull("value"),
+                        notApplicable = m.bool("notApplicable", false),
+                        unit = m.str("unit"),
+                        refLow = m.doubleOrNull("refLow"),
+                        refHigh = m.doubleOrNull("refHigh"),
+                        flag = m.str("flag")
+                    )
+                }.orEmpty()
+
+                val dayMetricNames = dayLabsFromJson.map { it.metricName }.toMutableSet()
+                parsedLabs.addAll(dayLabsFromJson)
+
+                // Backfill legacy WBC/ANC/PLT/HGB into labMetrics if not already listed
+                if (wbc != null && dayMetricNames.add(CareConstants.METRIC_WBC)) {
+                    parsedLabs.add(LabMetricEntity(dateKey = dateKey, metricName = CareConstants.METRIC_WBC, value = wbc, unit = "×10⁹/L", refLow = 3.5, refHigh = 9.5))
+                }
+                if (anc != null && dayMetricNames.add(CareConstants.METRIC_ANC)) {
+                    parsedLabs.add(LabMetricEntity(dateKey = dateKey, metricName = CareConstants.METRIC_ANC, value = anc, unit = "×10⁹/L", refLow = 1.8, refHigh = 6.3))
+                }
+                if (plt != null && dayMetricNames.add(CareConstants.METRIC_PLT)) {
+                    parsedLabs.add(LabMetricEntity(dateKey = dateKey, metricName = CareConstants.METRIC_PLT, value = plt, unit = "×10⁹/L", refLow = 125.0, refHigh = 350.0))
+                }
+                if (hgb != null && dayMetricNames.add(CareConstants.METRIC_HGB)) {
+                    parsedLabs.add(LabMetricEntity(dateKey = dateKey, metricName = CareConstants.METRIC_HGB, value = hgb, unit = "g/L", refLow = 115.0, refHigh = 150.0))
+                }
+
                 val entity = DailyCareEntity(
                     dateKey = dateKey,
                     capsule1 = capsules.getOrElse(0) { false },
@@ -134,7 +193,7 @@ object BackupJsonCodec {
                     patchTime1 = patchTimes.getOrElse(0) { "" },
                     patchTime2 = patchTimes.getOrElse(1) { "" },
                     patchSite = obj.str("patchSite"),
-                    bloodTest = obj.bool("bloodTest", false),
+                    bloodTest = obj.bool("bloodTest", false) || dayLabsFromJson.isNotEmpty(),
                     bloodTime = obj.str("bloodTime"),
                     bloodNotes = bloodNotes,
                     wbc = wbc,
@@ -143,9 +202,11 @@ object BackupJsonCodec {
                     hgb = hgb,
                     painScore = (obj["painScore"] as? Number)?.toInt()?.coerceIn(0, 10),
                     symptomsCsv = symptoms.distinct().joinToString("|"),
-                    note = obj.str("note")
+                    note = obj.str("note"),
+                    etoposideSkipped = obj.bool("etoposideSkipped", false),
+                    etoposideSkipReason = obj.str("etoposideSkipReason")
                 )
-                if (!entity.isEmpty) {
+                if (!entity.isEmpty || dayLabsFromJson.isNotEmpty()) {
                     parsedRecords.add(entity)
                 }
             }
@@ -159,14 +220,12 @@ object BackupJsonCodec {
             ParsedBackupPayload(
                 config = config,
                 records = parsedRecords.sortedBy { it.dateKey },
+                labMetrics = parsedLabs,
                 sourceFormatLabel = sourceLabel
             )
         }
     }
 
-    /**
-     * 智能合并：将导入记录与现有记录合并，保留两边的打卡与备注，不会误删本地新录的数据。
-     */
     fun mergeRecords(
         existing: Map<String, DailyCareEntity>,
         incoming: List<DailyCareEntity>
@@ -191,6 +250,7 @@ object BackupJsonCodec {
                         else -> old.patchTimes[i]
                     }
                 }
+                val anyCap = capFlags.any { it }
                 merged[inc.dateKey] = old.copy(
                     capsule1 = capFlags[0],
                     capsule2 = capFlags[1],
@@ -200,6 +260,8 @@ object BackupJsonCodec {
                     capsuleTime2 = capTimes[1],
                     capsuleTime3 = capTimes[2],
                     capsuleTime4 = capTimes[3],
+                    etoposideSkipped = if (anyCap) false else (old.etoposideSkipped || inc.etoposideSkipped),
+                    etoposideSkipReason = mergeText(old.etoposideSkipReason, inc.etoposideSkipReason),
                     patch1 = patFlags[0],
                     patch2 = patFlags[1],
                     patchTime1 = patTimes[0],
@@ -219,6 +281,22 @@ object BackupJsonCodec {
             }
         }
         return merged.values.sortedBy { it.dateKey }
+    }
+
+    fun mergeLabMetrics(
+        existing: List<LabMetricEntity>,
+        incoming: List<LabMetricEntity>
+    ): List<LabMetricEntity> {
+        val map = LinkedHashMap<Pair<String, String>, LabMetricEntity>()
+        existing.forEach { map[it.dateKey to it.metricName] = it }
+        incoming.forEach { inc ->
+            val key = inc.dateKey to inc.metricName
+            val old = map[key]
+            if (old == null || (old.notApplicable && !inc.notApplicable && inc.value != null) || inc.value != null) {
+                map[key] = inc.copy(id = old?.id ?: 0L)
+            }
+        }
+        return map.values.toList()
     }
 
     private fun mergeText(a: String, b: String): String {
@@ -309,7 +387,7 @@ object BackupJsonCodec {
         }
 
         private fun parseObject(): Map<String, Any?> {
-            pos++ // '{'
+            pos++
             val map = LinkedHashMap<String, Any?>()
             skipWhitespace()
             if (pos < text.length && text[pos] == '}') {
@@ -343,7 +421,7 @@ object BackupJsonCodec {
         }
 
         private fun parseArray(): List<Any?> {
-            pos++ // '['
+            pos++
             val list = ArrayList<Any?>()
             skipWhitespace()
             if (pos < text.length && text[pos] == ']') {
@@ -366,7 +444,7 @@ object BackupJsonCodec {
         }
 
         private fun parseString(): String {
-            pos++ // '"'
+            pos++
             val sb = StringBuilder()
             while (pos < text.length) {
                 val ch = text[pos++]

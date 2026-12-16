@@ -1,6 +1,7 @@
 package com.warmcare.meds.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.warmcare.meds.data.BackupSnapshotEntity
@@ -8,12 +9,16 @@ import com.warmcare.meds.data.CareConfigEntity
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.CareRepository
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.LabMetricEntity
 import com.warmcare.meds.data.WarmCareDatabase
 import com.warmcare.meds.domain.BackupJsonCodec
 import com.warmcare.meds.domain.CareScheduleEngine
 import com.warmcare.meds.domain.CycleProgressStats
 import com.warmcare.meds.domain.CycleSchedule
+import com.warmcare.meds.domain.LabReportParser
+import com.warmcare.meds.domain.LabReportRecognizer
 import com.warmcare.meds.domain.ParsedBackupPayload
+import com.warmcare.meds.domain.ParsedLabMetricDraft
 import com.warmcare.meds.notifications.CareReminderScheduler
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,11 +36,22 @@ data class CareUiState(
     val config: CareConfigEntity = CareConstants.defaultCalibratedConfig(),
     val recordsByDate: Map<String, DailyCareEntity> = emptyMap(),
     val recordsList: List<DailyCareEntity> = emptyList(),
+    val labMetrics: List<LabMetricEntity> = emptyList(),
+    val allMetricNames: List<String> = CareConstants.CORE_BLOOD_METRICS,
     val snapshots: List<BackupSnapshotEntity> = emptyList(),
     val schedule: CycleSchedule = CareScheduleEngine.getCycleSchedule(CareConstants.defaultCalibratedConfig()),
-    val stats: CycleProgressStats = CycleProgressStats(0, 0, 0, 40, 0, 0, 0),
+    val stats: CycleProgressStats = CycleProgressStats(0, 0, 0, 40, 0, 0, 0, 0),
     val today: LocalDate = LocalDate.now(),
     val isReady: Boolean = false
+)
+
+data class LabScanSession(
+    val isScanning: Boolean = false,
+    val imageUri: Uri? = null,
+    val targetDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now()),
+    val rawText: String = "",
+    val drafts: List<ParsedLabMetricDraft> = emptyList(),
+    val errorMessage: String? = null
 )
 
 class CareViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,18 +69,29 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
     private val _editingDateKey = MutableStateFlow<String?>(null)
     val editingDateKey: StateFlow<String?> = _editingDateKey.asStateFlow()
 
+    private val _labScanSession = MutableStateFlow<LabScanSession?>(null)
+    val labScanSession: StateFlow<LabScanSession?> = _labScanSession.asStateFlow()
+
     val uiState: StateFlow<CareUiState> = combine(
         repository.configFlow,
         repository.recordsFlow,
+        repository.labMetricsFlow,
         repository.snapshotsFlow
-    ) { config, records, snapshots ->
+    ) { config, records, labMetrics, snapshots ->
         val map = records.associateBy { it.dateKey }
-        val sch = CareScheduleEngine.getCycleSchedule(config)
+        val sch = CareScheduleEngine.getCycleSchedule(config, map)
         val stats = CareScheduleEngine.computeProgressStats(config, map)
+
+        val discovered = LinkedHashSet<String>()
+        CareConstants.CORE_BLOOD_METRICS.forEach { discovered.add(it) }
+        labMetrics.forEach { if (it.metricName.isNotBlank()) discovered.add(it.metricName) }
+
         CareUiState(
             config = config,
             recordsByDate = map,
             recordsList = records,
+            labMetrics = labMetrics,
+            allMetricNames = discovered.toList(),
             snapshots = snapshots,
             schedule = sch,
             stats = stats,
@@ -102,6 +129,102 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         _editingDateKey.value = null
     }
 
+    // =========================================================================
+    // Lab Report OCR Scan & Dynamic Metrics
+    // =========================================================================
+
+    fun openLabScanSheet(initialDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now())) {
+        _labScanSession.value = LabScanSession(
+            isScanning = false,
+            targetDateKey = initialDateKey
+        )
+    }
+
+    fun closeLabScanSheet() {
+        _labScanSession.value = null
+    }
+
+    fun recognizeLabReportImage(uri: Uri, fallbackDateKey: String = CareScheduleEngine.formatDateKey(LocalDate.now())) {
+        _labScanSession.value = LabScanSession(
+            isScanning = true,
+            imageUri = uri,
+            targetDateKey = _labScanSession.value?.targetDateKey ?: fallbackDateKey
+        )
+        viewModelScope.launch {
+            val result = LabReportRecognizer.recognizeFromUri(getApplication(), uri)
+            result.onSuccess { report ->
+                val targetDate = report.detectedDate ?: _labScanSession.value?.targetDateKey ?: fallbackDateKey
+                _labScanSession.value = LabScanSession(
+                    isScanning = false,
+                    imageUri = uri,
+                    targetDateKey = targetDate,
+                    rawText = report.rawText,
+                    drafts = report.metrics,
+                    errorMessage = if (report.metrics.isEmpty()) "图片已识字，但未自动匹配到标准指标行，可在下方手动添加或调整识图文本重解析" else null
+                )
+            }.onFailure { err ->
+                _labScanSession.value = LabScanSession(
+                    isScanning = false,
+                    imageUri = uri,
+                    targetDateKey = fallbackDateKey,
+                    errorMessage = "化验单识别失败：${err.message ?: "请换一张清晰平整的照片"}"
+                )
+            }
+        }
+    }
+
+    fun reparseLabRawText(newRawText: String) {
+        val current = _labScanSession.value ?: return
+        val report = LabReportParser.parseFromRawText(newRawText)
+        _labScanSession.value = current.copy(
+            rawText = newRawText,
+            targetDateKey = report.detectedDate ?: current.targetDateKey,
+            drafts = report.metrics,
+            errorMessage = if (report.metrics.isEmpty()) "未能从文字中解析到指标，请按「指标名 数值 单位」格式每行一条" else null
+        )
+    }
+
+    fun updateLabScanDate(dateKey: String) {
+        val current = _labScanSession.value ?: return
+        _labScanSession.value = current.copy(targetDateKey = dateKey)
+    }
+
+    fun updateLabDrafts(newDrafts: List<ParsedLabMetricDraft>) {
+        val current = _labScanSession.value ?: return
+        _labScanSession.value = current.copy(drafts = newDrafts, errorMessage = null)
+    }
+
+    fun saveLabScanDrafts() {
+        val session = _labScanSession.value ?: return
+        val valid = session.drafts.filter { it.metricName.isNotBlank() && (it.notApplicable || it.value != null) }
+        if (valid.isEmpty()) {
+            viewModelScope.launch { _toastMessage.emit("请至少保留或填写 1 项指标后再保存") }
+            return
+        }
+        viewModelScope.launch {
+            repository.saveLabReportMetrics(
+                dateKey = session.targetDateKey,
+                drafts = valid,
+                bloodTime = currentTimeHM(),
+                replaceExistingForDate = false
+            )
+            _labScanSession.value = null
+            _toastMessage.emit("已保存 ${session.targetDateKey} 共 ${valid.size} 项抽血指标并更新曲线")
+        }
+    }
+
+    fun toggleLabMetricNotApplicable(dateKey: String, metricName: String) {
+        viewModelScope.launch {
+            val unit = LabReportParser.defaultUnitFor(metricName)
+            repository.toggleLabMetricNotApplicable(dateKey, metricName, unit)
+            _toastMessage.emit("已更新 $dateKey 「$metricName」状态")
+        }
+    }
+
+    // =========================================================================
+    // Etoposide Dosing + Missed-Dose Delay Shifting
+    // =========================================================================
+
     fun toggleTodayCapsule(index: Int) {
         val todayKey = CareScheduleEngine.formatDateKey(LocalDate.now())
         val nowHM = currentTimeHM()
@@ -112,7 +235,11 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
                 val next = !flags[index]
                 flags[index] = next
                 times[index] = if (next) nowHM else ""
-                rec.withCapsules(flags, times)
+                val anyOn = flags.any { it }
+                rec.withCapsules(flags, times).copy(
+                    etoposideSkipped = if (anyOn) false else rec.etoposideSkipped,
+                    etoposideSkipReason = if (anyOn) "" else rec.etoposideSkipReason
+                )
             }
             rescheduleNotifications()
         }
@@ -127,7 +254,10 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
                     rec.withCapsules(listOf(false, false, false, false), listOf("", "", "", ""))
                 } else {
                     val times = rec.capsuleTimes.map { it.ifBlank { nowHM } }
-                    rec.withCapsules(listOf(true, true, true, true), times)
+                    rec.withCapsules(listOf(true, true, true, true), times).copy(
+                        etoposideSkipped = false,
+                        etoposideSkipReason = ""
+                    )
                 }
             }
             rescheduleNotifications()
@@ -138,6 +268,45 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun markTodayEtoposideSkipped(reason: String) {
+        val todayKey = CareScheduleEngine.formatDateKey(LocalDate.now())
+        viewModelScope.launch {
+            repository.updateDayRecord(todayKey, "标记今日未按时服用依托泊苷（疗程顺延）") { rec ->
+                rec.withCapsules(listOf(false, false, false, false), listOf("", "", "", "")).copy(
+                    etoposideSkipped = true,
+                    etoposideSkipReason = reason.trim()
+                )
+            }
+            rescheduleNotifications()
+            _toastMessage.emit("已记录今日未按时服用，后续服药日、休息期及复查日期已自动顺延 +1 天")
+        }
+    }
+
+    fun resumeTodayEtoposide() {
+        val todayKey = CareScheduleEngine.formatDateKey(LocalDate.now())
+        viewModelScope.launch {
+            repository.updateDayRecord(todayKey, "恢复今日依托泊苷服药计划") { rec ->
+                rec.copy(etoposideSkipped = false, etoposideSkipReason = "")
+            }
+            rescheduleNotifications()
+            _toastMessage.emit("已恢复今日为服药日，疗程已自动重新排期")
+        }
+    }
+
+    fun postponeUnrecordedPastMedDaysToToday(pastDates: List<LocalDate>, reason: String = "病情波动暂缓服药") {
+        if (pastDates.isEmpty()) return
+        val keys = pastDates.map { CareScheduleEngine.formatDateKey(it) }
+        viewModelScope.launch {
+            repository.markDatesSkipped(keys, reason)
+            rescheduleNotifications()
+            _toastMessage.emit("已将前 ${keys.size} 天记为未按时服用，整体疗程已顺延至今日继续")
+        }
+    }
+
+    // =========================================================================
+    // Fentanyl, Blood Quick Toggle, Day Detail Save
+    // =========================================================================
 
     fun toggleTodayPatch(index: Int) {
         val today = LocalDate.now()
@@ -209,14 +378,18 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveDayRecord(record: DailyCareEntity) {
+    fun saveDayRecord(record: DailyCareEntity, dayLabMetrics: List<LabMetricEntity>? = null) {
         viewModelScope.launch {
-            repository.saveFullDayRecord(record, "保存 ${record.dateKey} 详细记录")
+            repository.saveFullDayRecord(record, dayLabMetrics, "保存 ${record.dateKey} 详细记录")
             rescheduleNotifications()
             _editingDateKey.value = null
-            _toastMessage.emit("${record.dateKey} 记录已保存并自动留存快照")
+            _toastMessage.emit("${record.dateKey} 记录已保存并自动更新疗程与快照")
         }
     }
+
+    // =========================================================================
+    // Cycle Config, Follow-Up, Reminders & Backup
+    // =========================================================================
 
     fun updateCycle1Start(dateKey: String) {
         if (CareScheduleEngine.parseDateOrNull(dateKey) == null) return
@@ -225,7 +398,7 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
                 cfg.copy(cycle1Start = dateKey, cycle2StartCustom = "")
             }
             rescheduleNotifications()
-            _toastMessage.emit("第一疗程已设从 $dateKey 开始，第二疗程自动顺推 21 天")
+            _toastMessage.emit("第一疗程已设从 $dateKey 开始，第二疗程自动顺推")
         }
     }
 
