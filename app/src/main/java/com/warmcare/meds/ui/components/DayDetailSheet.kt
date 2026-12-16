@@ -1,0 +1,547 @@
+package com.warmcare.meds.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.warmcare.meds.data.CareConstants
+import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.domain.CareScheduleEngine
+import com.warmcare.meds.domain.CycleSchedule
+import com.warmcare.meds.ui.theme.LocalWarmCareColors
+import java.time.LocalTime
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun DayDetailSheet(
+    dateKey: String,
+    initialRecord: DailyCareEntity,
+    schedule: CycleSchedule,
+    recommendedSite: String,
+    defaultReminderTime: String,
+    onDismiss: () -> Unit,
+    onSave: (DailyCareEntity) -> Unit
+) {
+    val colors = LocalWarmCareColors.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val date = CareScheduleEngine.parseDateOrDefault(dateKey)
+    val role = CareScheduleEngine.getEtoposideDayRole(date, schedule)
+
+    var capsules by remember(dateKey) { mutableStateOf(initialRecord.capsules) }
+    var capsuleTimes by remember(dateKey) { mutableStateOf(initialRecord.capsuleTimes) }
+    var patches by remember(dateKey) { mutableStateOf(initialRecord.patches) }
+    var patchTimes by remember(dateKey) { mutableStateOf(initialRecord.patchTimes) }
+    var patchSite by remember(dateKey) { mutableStateOf(initialRecord.patchSite) }
+    var bloodTest by remember(dateKey) { mutableStateOf(initialRecord.bloodTest) }
+    var bloodTime by remember(dateKey) { mutableStateOf(initialRecord.bloodTime) }
+    var bloodNotes by remember(dateKey) { mutableStateOf(initialRecord.bloodNotes) }
+    var wbcText by remember(dateKey) { mutableStateOf(initialRecord.wbc?.let { CareScheduleEngine.formatMetric(it) } ?: "") }
+    var ancText by remember(dateKey) { mutableStateOf(initialRecord.anc?.let { CareScheduleEngine.formatMetric(it) } ?: "") }
+    var pltText by remember(dateKey) { mutableStateOf(initialRecord.plt?.let { CareScheduleEngine.formatMetric(it) } ?: "") }
+    var hgbText by remember(dateKey) { mutableStateOf(initialRecord.hgb?.let { CareScheduleEngine.formatMetric(it) } ?: "") }
+    var hasPainScore by remember(dateKey) { mutableStateOf(initialRecord.painScore != null) }
+    var painScore by remember(dateKey) { mutableStateOf(initialRecord.painScore ?: 2) }
+    var symptoms by remember(dateKey) { mutableStateOf(initialRecord.symptoms.toSet()) }
+    var note by remember(dateKey) { mutableStateOf(initialRecord.note) }
+
+    var siteMenuExpanded by remember { mutableStateOf(false) }
+    var pickingTimeTarget by remember { mutableStateOf<String?>(null) } // "cap", "patch", "blood"
+
+    if (pickingTimeTarget != null) {
+        val currentStr = when (pickingTimeTarget) {
+            "cap" -> capsuleTimes.firstOrNull { it.isNotBlank() } ?: defaultReminderTime
+            "patch" -> patchTimes.firstOrNull { it.isNotBlank() } ?: CareScheduleEngine.formatTimeHM(LocalTime.now())
+            else -> bloodTime.ifBlank { CareScheduleEngine.formatTimeHM(LocalTime.now()) }
+        }
+        val initLocalTime = CareScheduleEngine.parseTimeOrNull(currentStr) ?: LocalTime.now()
+        val label = when (pickingTimeTarget) {
+            "cap" -> "选择依托泊苷实际服药时间"
+            "patch" -> "选择芬太尼贴敷时间（用于72h精确倒计时）"
+            else -> "选择抽血检查时间"
+        }
+        WarmTimePickerDialog(
+            initialTime = initLocalTime,
+            title = label,
+            onDismiss = { pickingTimeTarget = null },
+            onConfirm = { picked ->
+                val hm = CareScheduleEngine.formatTimeHM(picked)
+                when (pickingTimeTarget) {
+                    "cap" -> capsuleTimes = capsules.mapIndexed { idx, on -> if (on) hm else capsuleTimes[idx] }
+                    "patch" -> patchTimes = patches.mapIndexed { idx, on -> if (on) hm else patchTimes[idx] }
+                    "blood" -> bloodTime = hm
+                }
+                pickingTimeTarget = null
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Header
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    WarmPillBadge(
+                        text = role.label,
+                        containerColor = if (role.isMedDay) colors.etoposideSoft else colors.elevated,
+                        contentColor = if (role.isMedDay) colors.etoposide else colors.inkSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "$dateKey · ${CareScheduleEngine.formatChineseMDW(date)}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.inkPrimary
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = colors.inkSecondary)
+                }
+            }
+
+            // 1. Etoposide 4 capsules + time
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("依托泊苷胶囊 (4粒)", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (capsules.any { it }) {
+                            TextButton(onClick = { pickingTimeTarget = "cap" }) {
+                                Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(capsuleTimes.firstOrNull { it.isNotBlank() } ?: defaultReminderTime)
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                val allOn = capsules.all { it }
+                                if (allOn) {
+                                    capsules = listOf(false, false, false, false)
+                                    capsuleTimes = listOf("", "", "", "")
+                                } else {
+                                    capsules = listOf(true, true, true, true)
+                                    capsuleTimes = capsuleTimes.map { it.ifBlank { defaultReminderTime } }
+                                }
+                            }
+                        ) {
+                            Text(if (capsules.all { it }) "清空" else "全选4粒", color = colors.etoposide)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (i in 0..3) {
+                        val on = capsules[i]
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val next = capsules.toMutableList()
+                                    val nextT = capsuleTimes.toMutableList()
+                                    next[i] = !on
+                                    nextT[i] = if (next[i]) nextT[i].ifBlank { defaultReminderTime } else ""
+                                    capsules = next
+                                    capsuleTimes = nextT
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (on) colors.etoposide else colors.elevated
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (on) "第${i + 1}粒 ✓" else "第${i + 1}粒",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (on) Color.White else colors.inkPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Fentanyl 2 patches + time + site
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("芬太尼透皮贴 (2.5mg × 2片)", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (patches.any { it }) {
+                            TextButton(onClick = { pickingTimeTarget = "patch" }) {
+                                Icon(Icons.Rounded.AccessTime, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(patchTimes.firstOrNull { it.isNotBlank() } ?: "设时间")
+                            }
+                        }
+                        TextButton(
+                            onClick = {
+                                val allOn = patches.all { it }
+                                if (allOn) {
+                                    patches = listOf(false, false)
+                                    patchTimes = listOf("", "")
+                                } else {
+                                    val nowHM = CareScheduleEngine.formatTimeHM(LocalTime.now())
+                                    patches = listOf(true, true)
+                                    patchTimes = patchTimes.map { it.ifBlank { nowHM } }
+                                    if (patchSite.isBlank()) patchSite = recommendedSite
+                                }
+                            }
+                        ) {
+                            Text(if (patches.all { it }) "清空" else "贴好2片", color = colors.fentanyl)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (i in 0..1) {
+                        val on = patches[i]
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    val nowHM = CareScheduleEngine.formatTimeHM(LocalTime.now())
+                                    val next = patches.toMutableList()
+                                    val nextT = patchTimes.toMutableList()
+                                    next[i] = !on
+                                    nextT[i] = if (next[i]) nextT[i].ifBlank { nowHM } else ""
+                                    patches = next
+                                    patchTimes = nextT
+                                    if (next.any { it } && patchSite.isBlank()) {
+                                        patchSite = recommendedSite
+                                    }
+                                },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (on) colors.fentanyl else colors.elevated
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (on) "第${i + 1}片 (2.5mg) ✓" else "第${i + 1}片 (2.5mg)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (on) Color.White else colors.inkPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { siteMenuExpanded = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, colors.border),
+                        contentPadding = PaddingValues(horizontal = 12.dp)
+                    ) {
+                        Text(
+                            text = patchSite.ifBlank { "选择贴敷部位（建议：$recommendedSite）" },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkPrimary
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = siteMenuExpanded,
+                        onDismissRequest = { siteMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("清空部位", color = colors.inkMuted) },
+                            onClick = {
+                                patchSite = ""
+                                siteMenuExpanded = false
+                            }
+                        )
+                        CareConstants.ALL_PATCH_SITES.forEach { site ->
+                            DropdownMenuItem(
+                                text = { Text(site) },
+                                onClick = {
+                                    patchSite = site
+                                    siteMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Blood Test & Structured CBC Inputs
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = colors.bloodSoft.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, colors.blood.copy(alpha = 0.25f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable {
+                                bloodTest = !bloodTest
+                                if (bloodTest && bloodTime.isBlank()) {
+                                    bloodTime = CareScheduleEngine.formatTimeHM(LocalTime.now())
+                                }
+                            }
+                        ) {
+                            Checkbox(
+                                checked = bloodTest,
+                                onCheckedChange = {
+                                    bloodTest = it
+                                    if (it && bloodTime.isBlank()) {
+                                        bloodTime = CareScheduleEngine.formatTimeHM(LocalTime.now())
+                                    }
+                                }
+                            )
+                            Text("当日已完成血液检查", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        }
+                        if (bloodTest) {
+                            TextButton(onClick = { pickingTimeTarget = "blood" }) {
+                                Text(bloodTime.ifBlank { "时间" }, color = colors.blood)
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricField("白细胞 WBC", wbcText, { wbcText = it }, Modifier.weight(1f))
+                        MetricField("中性粒 ANC", ancText, { ancText = it }, Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricField("血小板 PLT", pltText, { pltText = it }, Modifier.weight(1f))
+                        MetricField("血红蛋白 HGB", hgbText, { hgbText = it }, Modifier.weight(1f))
+                    }
+                    OutlinedTextField(
+                        value = bloodNotes,
+                        onValueChange = { bloodNotes = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text("血检文字备注（选填）") }
+                    )
+                }
+            }
+
+            // 4. Pain Score (optional, for Fentanyl efficacy)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (hasPainScore) "今日疼痛评分：$painScore / 10" else "记录今日疼痛评分（选填）",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.inkPrimary
+                    )
+                    TextButton(onClick = { hasPainScore = !hasPainScore }) {
+                        Text(if (hasPainScore) "不记录" else "+ 记录评分", color = colors.fentanyl)
+                    }
+                }
+                if (hasPainScore) {
+                    Slider(
+                        value = painScore.toFloat(),
+                        onValueChange = { painScore = it.roundToInt().coerceIn(0, 10) },
+                        valueRange = 0f..10f,
+                        steps = 9
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("0 无痛", style = MaterialTheme.typography.labelSmall, color = colors.sage)
+                        Text("5 中度", style = MaterialTheme.typography.labelSmall, color = colors.blood)
+                        Text("10 剧痛", style = MaterialTheme.typography.labelSmall, color = colors.rose)
+                    }
+                }
+            }
+
+            // 5. Symptom Tags
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("当日身体状态标签", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CareConstants.SYMPTOM_TAGS.forEach { tag ->
+                        val active = tag in symptoms
+                        Surface(
+                            onClick = {
+                                symptoms = if (active) symptoms - tag else symptoms + tag
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (active) colors.etoposide else colors.elevated,
+                            border = BorderStroke(1.dp, if (active) colors.etoposide else colors.border)
+                        ) {
+                            Text(
+                                text = tag,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) Color.White else colors.inkPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 6. Diary Note
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 4,
+                shape = RoundedCornerShape(14.dp),
+                label = { Text("饮食 / 睡眠 / 医生嘱咐备注") }
+            )
+
+            // Save Button
+            Button(
+                onClick = {
+                    val wbcVal = wbcText.trim().toDoubleOrNull()
+                    val ancVal = ancText.trim().toDoubleOrNull()
+                    val pltVal = pltText.trim().toDoubleOrNull()
+                    val hgbVal = hgbText.trim().toDoubleOrNull()
+                    val finalBlood = bloodTest || wbcVal != null || ancVal != null || pltVal != null || hgbVal != null
+                    val saved = DailyCareEntity(
+                        dateKey = dateKey,
+                        bloodTest = finalBlood,
+                        bloodTime = if (finalBlood) bloodTime else "",
+                        bloodNotes = bloodNotes.trim(),
+                        wbc = wbcVal,
+                        anc = ancVal,
+                        plt = pltVal,
+                        hgb = hgbVal,
+                        painScore = if (hasPainScore) painScore else null,
+                        note = note.trim()
+                    )
+                        .withCapsules(capsules, capsuleTimes)
+                        .withPatches(patches, patchTimes, patchSite)
+                        .withSymptoms(symptoms.toList())
+                    onSave(saved)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.etoposide,
+                    contentColor = Color.White
+                )
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("保存当日记录并自动备份", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { input ->
+            if (input.isEmpty() || input.matches(Regex("""^\d{0,4}(\.\d{0,2})?$"""))) {
+                onValueChange(input)
+            }
+        },
+        modifier = modifier,
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+    )
+}
