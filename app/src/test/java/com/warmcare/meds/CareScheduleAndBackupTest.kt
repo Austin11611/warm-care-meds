@@ -239,4 +239,41 @@ class CareScheduleAndBackupTest {
         assertEquals("图2", step2.merged.first { it.metricName == CareConstants.METRIC_HGB }.sourceTag)
         assertEquals("图2", step2.merged.first { it.metricName == "C反应蛋白 (CRP)" }.sourceTag)
     }
+
+    @Test
+    fun mobileMiniProgramTwoLineCardsNeverEmitFakeReferenceValueMetric() {
+        // Mirrors real Chinese hospital WeChat Mini Program scroll screenshots:
+        // - Top-left name, bottom-left "参考值：...", right-centered value grouped with 参考值 row (Layout B!)
+        // - Top row name + value, bottom row "参考值：..." (Layout A!)
+        // - Multi-gender range "参考值：男130-175 女115-150"
+        // - Cut-off top edge showing ONLY "参考值：3.5-9.5  4.2" without a name above it
+        val mobileLines = listOf(
+            "参考值：3.50-9.50  4.20  10^9/L",          // Cut-off top card without name -> MUST NOT emit "参考值："
+            "平均血红蛋白浓度",                          // Layout B: name alone on line 1
+            "参考值：316-354  332  g/L",                // Layout B: value grouped on 参考值 line!
+            "单核细胞绝对值  0.48  10^9/L",             // Layout A: name+value on line 1
+            "参考值：0.10-0.60",                        // Layout A: pure 参考值 on line 2
+            "血红蛋白",                                 // Layout B + multi-gender reference range!
+            "参考值：男130-175 女115-150  108 ↓  g/L",
+            "血小板分布宽度",                            // Layout C: 3 stacked lines
+            "参考值：9.0-17.0",
+            "12.4 fL",
+            "视黄醇结合蛋白",                            // Custom unlisted indicator in Layout B!
+            "参考值：25.0-70.0  19.8 ↓  mg/L"
+        )
+
+        val parsed = LabReportParser.parseFromLines(mobileLines)
+        assertFalse(parsed.metrics.any { it.metricName.contains("参考") })
+        assertEquals(5, parsed.metrics.size)
+
+        val byName = parsed.metrics.associateBy { it.metricName }
+        assertEquals(332.0, byName["平均血红蛋白浓度 (MCHC)"]!!.value!!, 0.001)
+        assertEquals(316.0, byName["平均血红蛋白浓度 (MCHC)"]!!.refLow!!, 0.001)
+        assertEquals(0.48, byName["单核细胞绝对值 (MONO#)"]!!.value!!, 0.001)
+        assertEquals(108.0, byName[CareConstants.METRIC_HGB]!!.value!!, 0.001)
+        assertEquals("L", byName[CareConstants.METRIC_HGB]!!.flag)
+        assertEquals(12.4, byName["血小板分布宽度 (PDW)"]!!.value!!, 0.001)
+        assertEquals(19.8, byName["视黄醇结合蛋白"]!!.value!!, 0.001)
+        assertEquals("L", byName["视黄醇结合蛋白"]!!.flag)
+    }
 }

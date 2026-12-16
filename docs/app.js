@@ -41,29 +41,51 @@
   const CORE_METRICS = [METRIC_WBC, METRIC_ANC, METRIC_PLT, METRIC_HGB];
 
   const KNOWN_SPECS = [
-    { name: METRIC_WBC, unit: '×10⁹/L', lo: 3.5, hi: 9.5, aliases: ['白细胞计数', '白细胞总数', '白细胞', 'WBC'] },
-    { name: METRIC_ANC, unit: '×10⁹/L', lo: 1.8, hi: 6.3, aliases: ['中性粒细胞绝对值', '中性粒细胞计数', '中性粒绝对值', '中性粒细胞数', 'NEUT#', 'NEU#', 'ANC', 'GRAN#'] },
-    { name: METRIC_PLT, unit: '×10⁹/L', lo: 125, hi: 350, aliases: ['血小板计数', '血小板总数', '血小板', 'PLT'] },
-    { name: METRIC_HGB, unit: 'g/L', lo: 115, hi: 150, aliases: ['血红蛋白浓度', '血红蛋白', '血色素', 'HGB', 'HB'] },
-    { name: '红细胞 (RBC)', unit: '×10¹²/L', lo: 3.8, hi: 5.1, aliases: ['红细胞计数', '红细胞', 'RBC'] },
-    { name: '中性粒细胞% (NEUT%)', unit: '%', lo: 40, hi: 75, aliases: ['中性粒细胞百分比', '中性粒细胞比率', 'NEUT%', 'NEU%'] },
-    { name: '淋巴细胞绝对值 (LYM#)', unit: '×10⁹/L', lo: 1.1, hi: 3.2, aliases: ['淋巴细胞绝对值', '淋巴细胞计数', 'LYMPH#', 'LYM#'] },
+    { name: METRIC_WBC, unit: '×10⁹/L', lo: 3.5, hi: 9.5, aliases: ['白细胞计数', '白细胞总数', '白细胞数目', '白细胞', 'WBC'] },
+    { name: METRIC_ANC, unit: '×10⁹/L', lo: 1.8, hi: 6.3, aliases: ['中性粒细胞绝对值', '中性粒细胞计数', '中性粒绝对值', '中性粒细胞数目', '中性粒细胞数', 'NEUT#', 'NEU#', 'ANC', 'GRAN#'] },
+    { name: '中性粒细胞% (NEUT%)', unit: '%', lo: 40, hi: 75, aliases: ['中性粒细胞百分比', '中性粒细胞比率', '中性粒细胞比值', 'NEUT%', 'NEU%'] },
+    { name: '淋巴细胞绝对值 (LYM#)', unit: '×10⁹/L', lo: 1.1, hi: 3.2, aliases: ['淋巴细胞绝对值', '淋巴细胞计数', '淋巴细胞数目', 'LYMPH#', 'LYM#'] },
     { name: '淋巴细胞% (LYM%)', unit: '%', lo: 20, hi: 50, aliases: ['淋巴细胞百分比', '淋巴细胞比率', 'LYMPH%', 'LYM%'] },
-    { name: '红细胞压积 (HCT)', unit: '%', lo: 35, hi: 45, aliases: ['红细胞压积', '红细胞比容', 'HCT'] },
+    { name: '单核细胞绝对值 (MONO#)', unit: '×10⁹/L', lo: 0.1, hi: 0.6, aliases: ['单核细胞绝对值', '单核细胞计数', '单核细胞数目', 'MONO#', 'MON#'] },
+    { name: '单核细胞% (MONO%)', unit: '%', lo: 3, hi: 10, aliases: ['单核细胞百分比', '单核细胞比率', 'MONO%', 'MON%'] },
+    { name: '嗜酸性粒细胞绝对值 (EOS#)', unit: '×10⁹/L', lo: 0.02, hi: 0.52, aliases: ['嗜酸性粒细胞绝对值', '嗜酸性粒细胞计数', '嗜酸粒细胞绝对值', 'EO#', 'EOS#'] },
+    { name: '嗜酸性粒细胞% (EOS%)', unit: '%', lo: 0.4, hi: 8, aliases: ['嗜酸性粒细胞百分比', '嗜酸性粒细胞比率', 'EO%', 'EOS%'] },
+    { name: '嗜碱性粒细胞绝对值 (BASO#)', unit: '×10⁹/L', lo: 0, hi: 0.06, aliases: ['嗜碱性粒细胞绝对值', '嗜碱性粒细胞计数', 'BASO#', 'BA#'] },
+    { name: '嗜碱性粒细胞% (BASO%)', unit: '%', lo: 0, hi: 1, aliases: ['嗜碱性粒细胞百分比', '嗜碱性粒细胞比率', 'BASO%', 'BA%'] },
+    { name: '平均血红蛋白浓度 (MCHC)', unit: 'g/L', lo: 316, hi: 354, aliases: ['平均血红蛋白浓度', '平均红细胞血红蛋白浓度', '红细胞平均血红蛋白浓度', 'MCHC'] },
+    { name: '平均血红蛋白量 (MCH)', unit: 'pg', lo: 27, hi: 34, aliases: ['平均血红蛋白含量', '平均血红蛋白量', '平均红细胞血红蛋白含量', 'MCH'] },
+    { name: '平均红细胞体积 (MCV)', unit: 'fL', lo: 82, hi: 100, aliases: ['平均红细胞体积', '红细胞平均体积', 'MCV'] },
+    { name: '红细胞分布宽度CV (RDW-CV)', unit: '%', lo: 11.6, hi: 14.8, aliases: ['红细胞分布宽度CV', '红细胞分布宽度变异系数', 'RDW-CV', 'RDWCV'] },
+    { name: '红细胞分布宽度SD (RDW-SD)', unit: 'fL', lo: 37, hi: 54, aliases: ['红细胞分布宽度SD', '红细胞分布宽度标准差', 'RDW-SD', 'RDWSD'] },
+    { name: '红细胞压积 (HCT)', unit: '%', lo: 35, hi: 45, aliases: ['红细胞压积', '红细胞比容', '血细胞比容', 'HCT'] },
+    { name: METRIC_HGB, unit: 'g/L', lo: 115, hi: 150, aliases: ['血红蛋白浓度', '血红蛋白测定', '血红蛋白', '血色素', 'HGB', 'HB'] },
+    { name: '红细胞 (RBC)', unit: '×10¹²/L', lo: 3.8, hi: 5.1, aliases: ['红细胞计数', '红细胞数目', '红细胞', 'RBC'] },
+    { name: '血小板平均体积 (MPV)', unit: 'fL', lo: 7.4, hi: 12.5, aliases: ['平均血小板体积', '血小板平均体积', 'MPV'] },
+    { name: '血小板分布宽度 (PDW)', unit: 'fL', lo: 9, hi: 17, aliases: ['血小板分布宽度', 'PDW'] },
+    { name: '血小板压积 (血小板比容)', unit: '%', lo: 0.11, hi: 0.28, aliases: ['血小板压积', '血小板比容', '血小板比积'] },
+    { name: '大血小板比率 (P-LCR)', unit: '%', lo: 13, hi: 43, aliases: ['大型血小板比率', '大血小板比率', 'P-LCR', 'PLCR'] },
+    { name: METRIC_PLT, unit: '×10⁹/L', lo: 125, hi: 350, aliases: ['血小板计数', '血小板总数', '血小板数目', '血小板', 'PLT'] },
     { name: '超敏C反应蛋白 (hs-CRP)', unit: 'mg/L', lo: 0, hi: 3, aliases: ['超敏C反应蛋白', '超敏CRP', 'hs-CRP', 'HS-CRP'] },
     { name: 'C反应蛋白 (CRP)', unit: 'mg/L', lo: 0, hi: 10, aliases: ['C反应蛋白', 'C-反应蛋白', 'CRP'] },
     { name: '降钙素原 (PCT)', unit: 'ng/mL', lo: 0, hi: 0.05, aliases: ['降钙素原', 'PCT'] },
     { name: 'D-二聚体 (D-Dimer)', unit: 'mg/L', lo: 0, hi: 0.5, aliases: ['D-二聚体', 'D二聚体', 'D-Dimer'] },
     { name: '纤维蛋白原 (FIB)', unit: 'g/L', lo: 2, hi: 4, aliases: ['纤维蛋白原', 'FIB'] },
+    { name: '凝血酶原时间 (PT)', unit: 's', lo: 9.4, hi: 12.5, aliases: ['凝血酶原时间', 'PT'] },
+    { name: '国际标准化比值 (INR)', unit: '', lo: 0.8, hi: 1.2, aliases: ['国际标准化比值', 'INR'] },
+    { name: '活化部分凝血活酶时间 (APTT)', unit: 's', lo: 25, hi: 36.5, aliases: ['活化部分凝血活酶时间', '部分凝血活酶时间', 'APTT'] },
     { name: '谷丙转氨酶 (ALT)', unit: 'U/L', lo: 7, hi: 40, aliases: ['丙氨酸氨基转移酶', '谷丙转氨酶', 'ALT', 'GPT'] },
     { name: '谷草转氨酶 (AST)', unit: 'U/L', lo: 13, hi: 35, aliases: ['天门冬氨酸氨基转移酶', '天冬氨酸氨基转移酶', '谷草转氨酶', 'AST', 'GOT'] },
+    { name: '直接胆红素 (DBIL)', unit: 'μmol/L', lo: 0, hi: 6.8, aliases: ['直接胆红素', '结合胆红素', 'DBIL', 'D-BIL'] },
+    { name: '间接胆红素 (IBIL)', unit: 'μmol/L', lo: 0, hi: 14, aliases: ['间接胆红素', '非结合胆红素', 'IBIL', 'I-BIL'] },
     { name: '总胆红素 (TBIL)', unit: 'μmol/L', lo: 0, hi: 21, aliases: ['总胆红素', 'TBIL', 'T-BIL'] },
-    { name: '直接胆红素 (DBIL)', unit: 'μmol/L', lo: 0, hi: 6.8, aliases: ['直接胆红素', 'DBIL', 'D-BIL'] },
+    { name: '白球比 (A/G)', unit: '', lo: 1.2, hi: 2.4, aliases: ['白球比', '白蛋白/球蛋白', 'A/G'] },
+    { name: '球蛋白 (GLB)', unit: 'g/L', lo: 20, hi: 40, aliases: ['血清球蛋白', '球蛋白', 'GLB'] },
     { name: '白蛋白 (ALB)', unit: 'g/L', lo: 40, hi: 55, aliases: ['血清白蛋白', '白蛋白', 'ALB'] },
     { name: '总蛋白 (TP)', unit: 'g/L', lo: 65, hi: 85, aliases: ['血清总蛋白', '总蛋白', 'TP'] },
     { name: '碱性磷酸酶 (ALP)', unit: 'U/L', lo: 35, hi: 100, aliases: ['碱性磷酸酶', 'ALP'] },
     { name: '谷氨酰转移酶 (GGT)', unit: 'U/L', lo: 7, hi: 45, aliases: ['谷氨酰转移酶', '谷氨酰转肽酶', 'GGT'] },
     { name: '乳酸脱氢酶 (LDH)', unit: 'U/L', lo: 120, hi: 250, aliases: ['乳酸脱氢酶', 'LDH'] },
+    { name: '估算肾小球滤过率 (eGFR)', unit: 'mL/min', lo: 90, hi: 150, aliases: ['估算肾小球滤过率', '肾小球滤过率', 'eGFR'] },
     { name: '肌酐 (CREA)', unit: 'μmol/L', lo: 41, hi: 81, aliases: ['血清肌酐', '血肌酐', '肌酐', 'CREA', 'Cr'] },
     { name: '尿素 (UREA)', unit: 'mmol/L', lo: 2.6, hi: 7.5, aliases: ['尿素氮', '血尿素', '尿素', 'UREA', 'BUN'] },
     { name: '尿酸 (UA)', unit: 'μmol/L', lo: 155, hi: 357, aliases: ['血尿酸', '尿酸', 'UA'] },
@@ -80,7 +102,8 @@
     { name: '鳞状细胞癌抗原 (SCC)', unit: 'ng/mL', lo: 0, hi: 1.5, aliases: ['鳞状细胞癌抗原', 'SCC'] }
   ];
 
-  const HEADER_NOISE = ['姓名', '性别', '年龄', '科室', '病区', '床号', '样本号', '条码', '申请医生', '检验者', '审核者', '打印时间', '采样时间', '报告时间', '门诊号', '住院号', '临床诊断', '检验报告单', '仅对本次', '项目名称', '参考区间', '参考范围', '标本类型'];
+  const HEADER_NOISE = ['姓名', '性别', '年龄', '科室', '病区', '床号', '样本号', '条码', '申请医生', '检验者', '审核者', '打印时间', '采样时间', '报告时间', '门诊号', '住院号', '临床诊断', '检验报告单', '仅对本次', '项目名称', '标本类型', '报告解读', '查看历史'];
+  const FORBIDDEN_NAME_PREFIXES = ['参考值', '参考范围', '参考区间', '正常值', '正常范围', '参考', '检验结果', '检测结果', '结果', '单位', '提示', '状态', '异常', '男', '女', '成人', '儿童', '项目', '指标'];
 
   // =========================================================================
   // 2. Date & Helper Utilities
@@ -490,6 +513,10 @@
     for (const spec of KNOWN_SPECS) {
       for (const alias of spec.aliases) {
         if (alias === '白蛋白' && /[前红球脂糖角微铁肌]白蛋白/.test(text)) continue;
+        if (alias === '血红蛋白' && /平均(?:红细胞)?血红蛋白/.test(text)) continue;
+        if (alias === '血小板' && /(?:平均|大|大型)血小板|血小板(?:压积|比容|分布|平均)/.test(text)) continue;
+        if (alias === '红细胞' && /平均红细胞|红细胞(?:分布|压积|比容|平均)/.test(text)) continue;
+        if (alias === '球蛋白' && /[免疫微糖白]球蛋白|白球比/.test(text)) continue;
         const isShortAscii = /^[\x00-\x7F]{1,5}$/.test(alias);
         if (isShortAscii) {
           const esc = alias.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -512,44 +539,94 @@
     return t;
   }
 
-  function parseLabReportText(rawText) {
-    const lines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const dateRe = /(202[4-9])\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/;
-    let detectedDate = null;
-    const pri = lines.filter((l) => /采样|报告|检验|送检|日期/.test(l)).concat(lines);
-    for (const l of pri) {
-      const m = dateRe.exec(l);
-      if (m) {
-        detectedDate = `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`;
-        break;
-      }
-    }
-
-    const unitRe = /(10\^[0-9]+\/L|×10[⁹¹²0-9]+\/L|x10\^?[0-9]+\/L|g\/L|mg\/L|ug\/L|μg\/L|ng\/mL|pg\/mL|U\/L|U\/mL|IU\/L|umol\/L|μmol\/L|mmol\/L|fL|pg|%|s|秒)/i;
+  function stripRefClauses(input) {
+    let text = String(input || '');
+    let refLow = null, refHigh = null;
     const rangeRe = /(\d+(?:\.\d+)?)\s*[-~～—–]\s*(\d+(?:\.\d+)?)/;
     const upperRe = /[<＜≤]\s*(\d+(?:\.\d+)?)/;
+    const lowerRe = /[>＞≥]\s*(\d+(?:\.\d+)?)/;
+    const labeledRe = /(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:(?:(?:男|女|成人|儿童)\s*[:：]?\s*)?(?:\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?|[<＜≤>＞≥]\s*\d+(?:\.\d+)?)\s*[,，;；/]*\s*)+/g;
 
+    const matches = text.match(labeledRe) || [];
+    for (const seg of matches) {
+      if (refLow === null && refHigh === null) {
+        const rm = rangeRe.exec(seg);
+        if (rm) { refLow = Number(rm[1]); refHigh = Number(rm[2]); }
+        else {
+          const um = upperRe.exec(seg);
+          if (um) { refLow = 0; refHigh = Number(um[1]); }
+          else { const lm = lowerRe.exec(seg); if (lm) refLow = Number(lm[1]); }
+        }
+      }
+    }
+    text = text.replace(labeledRe, ' ');
+    text = text.replace(/(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:阴性|阳性|正常)?/g, ' ');
+    if (refLow === null && refHigh === null) {
+      const rm = rangeRe.exec(text);
+      if (rm) { refLow = Number(rm[1]); refHigh = Number(rm[2]); }
+      else {
+        const um = upperRe.exec(text);
+        if (um) { refLow = 0; refHigh = Number(um[1]); }
+        else { const lm = lowerRe.exec(text); if (lm) refLow = Number(lm[1]); }
+      }
+    }
+    text = text.replace(/(\d+(?:\.\d+)?)\s*[-~～—–]\s*(\d+(?:\.\d+)?)/g, ' ');
+    text = text.replace(/[<＜≤>＞≥]\s*(\d+(?:\.\d+)?)/g, ' ');
+    return { text: text.replace(/\s+/g, ' ').trim(), refLow, refHigh };
+  }
+
+  function parseLabReportText(rawText) {
+    const rawLines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const dateRe = /(202[4-9])\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/;
+    let detectedDate = null;
+    const pri = rawLines.filter((l) => /采样|报告|检验|送检|日期/.test(l)).concat(rawLines);
+    for (const l of pri) {
+      const m = dateRe.exec(l);
+      if (m) { detectedDate = `${m[1]}-${pad2(m[2])}-${pad2(m[3])}`; break; }
+    }
+
+    const isHeader = (l) => HEADER_NOISE.some((k) => l.includes(k)) || dateRe.test(l);
+    const isRefStart = (l) => /^\s*(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准|参考)\s*[:：]?/.test(l) ||
+      /^\s*(?:男|女|成人|儿童)?\s*[:：]?\s*\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?/.test(l);
+    const hasRefWord = (l) => /(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围)/.test(l);
+    const looksMissingVal = (l) => {
+      if (isHeader(l) || isRefStart(l)) return false;
+      const core = stripRefClauses(l).text;
+      if (core.length < 2 || core.length > 26) return false;
+      if ((core.match(/[\u4e00-\u9fa5]/g) || []).length < 2) return false;
+      const cleaned = core.replace(/(CYFRA\s*21-?1|CA\s*-?\s*\d{2,3}(?:-\d)?|IL-?\d+|B\d{1,2})/gi, '').replace(/([\u4e00-\u9fa5A-Za-z])\d{1,3}(?=[\u4e00-\u9fa5A-Za-z])/g, '$1');
+      return !/(?<![\d.])\d+(?:\.\d+)?/.test(cleaned);
+    };
+    const looksValCont = (l) => !isHeader(l) && !isRefStart(l) && /^\s*(?:[A-Za-z][A-Za-z0-9#%/-]{0,10}\s+)?\d{1,5}(?:\.\d{1,3})?/.test(l);
+
+    // Stitch mobile 2-line / 3-line hospital cards (fixes "参考值" becoming fake metric name!)
+    const lines = [];
+    for (const l of rawLines) {
+      if (isRefStart(l)) {
+        if (lines.length && !isHeader(lines[lines.length - 1]) && !hasRefWord(lines[lines.length - 1])) {
+          lines[lines.length - 1] = `${lines[lines.length - 1]}  ${l}`;
+        }
+        continue;
+      }
+      if (lines.length && looksMissingVal(lines[lines.length - 1]) && looksValCont(l)) {
+        lines[lines.length - 1] = `${lines[lines.length - 1]}  ${l}`;
+        continue;
+      }
+      lines.push(l);
+    }
+
+    const unitRe = /(10\^[0-9]+\/L|×10[⁹¹²0-9]+\/L|x10\^?[0-9]+\/L|g\/L|mg\/L|ug\/L|μg\/L|ng\/mL|pg\/mL|U\/L|U\/mL|IU\/L|umol\/L|μmol\/L|mmol\/L|mL\/min|fL|pg|%|s|秒)/i;
     const seen = new Set();
     const metrics = [];
 
     for (const rawLine of lines) {
-      if (rawLine.length < 3 || HEADER_NOISE.some((k) => rawLine.includes(k)) || dateRe.test(rawLine)) continue;
+      if (rawLine.length < 3 || isHeader(rawLine) || isRefStart(rawLine)) continue;
       const line = rawLine.replace(/^\d{1,2}\s*[.、)\s]\s*(?=[\u4e00-\u9fa5A-Za-z])/, '');
-      let refLow = null, refHigh = null, work = line;
-      const rm = rangeRe.exec(line);
-      if (rm) {
-        refLow = Number(rm[1]); refHigh = Number(rm[2]);
-        work = line.slice(0, rm.index) + ' ' + line.slice(rm.index + rm[0].length);
-      } else {
-        const um = upperRe.exec(line);
-        if (um) {
-          refLow = 0; refHigh = Number(um[1]);
-          work = line.slice(0, um.index) + ' ' + line.slice(um.index + um[0].length);
-        }
-      }
-      const unitM = unitRe.exec(work);
+      const unitM = unitRe.exec(line);
       const unitRaw = unitM ? unitM[0] : '';
-      const forVal = unitM ? work.slice(0, unitM.index) + ' ' + work.slice(unitM.index + unitM[0].length) : work;
+      const { text: withoutRef, refLow, refHigh } = stripRefClauses(line);
+      if (!withoutRef) continue;
+      const forVal = withoutRef.replace(new RegExp(unitRe.source, 'gi'), ' ').replace(/\s+/g, ' ').trim();
 
       const known = matchKnownSpec(forVal);
       const cleaned = forVal
@@ -579,6 +656,8 @@
         hi = refHigh !== null ? refHigh : known.hi;
       } else {
         const left = forVal.slice(0, Math.min(chosen.index, forVal.length)).replace(/[：:|\[\]*↑↓]+$/, '').trim().replace(/\s+/g, ' ');
+        const compactLeft = left.replace(/[\s：:（）()\-]/g, '');
+        if (!compactLeft || FORBIDDEN_NAME_PREFIXES.some((p) => compactLeft === p || compactLeft.startsWith(p))) continue;
         const hasCN = (left.match(/[\u4e00-\u9fa5]/g) || []).length >= 2;
         const hasEN = (left.match(/[A-Za-z]/g) || []).length >= 2;
         if ((!hasCN && !hasEN) || left.length > 26) continue;
@@ -592,8 +671,8 @@
       if (seen.has(metricName)) continue;
       seen.add(metricName);
       let flag = '';
-      if (sym.includes('↑') || sym.toUpperCase() === 'H' || line.includes('↑')) flag = 'H';
-      else if (sym.includes('↓') || sym.toUpperCase() === 'L' || line.includes('↓')) flag = 'L';
+      if (sym.includes('↑') || sym.toUpperCase() === 'H' || withoutRef.includes('↑')) flag = 'H';
+      else if (sym.includes('↓') || sym.toUpperCase() === 'L' || withoutRef.includes('↓')) flag = 'L';
       else if (hi !== null && value > hi) flag = 'H';
       else if (lo !== null && value < lo) flag = 'L';
 
@@ -1855,9 +1934,10 @@
     const draftsHtml = labScanState.drafts.map((d, i) => `
       <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong style="font-size:14px;">${escHtml(d.metricName)} ${!d.notApplicable && d.flag ? `<span style="color:var(--rose);">${d.flag === 'H' ? '↑' : '↓'}</span>` : ''}</strong>
+          <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
+            <input type="text" class="ios-input" style="min-height:34px;padding:4px 9px;font-size:13.5px;font-weight:700;flex:1;" data-name-draft="${i}" value="${escHtml(d.metricName)}" />
             ${d.sourceTag ? `<span class="pill pill-neutral" style="padding:2px 7px;font-size:10.5px;">${escHtml(d.sourceTag)}</span>` : ''}
+            ${!d.notApplicable && d.flag ? `<span style="color:var(--rose);font-weight:700;">${d.flag === 'H' ? '↑' : '↓'}</span>` : ''}
           </div>
           <button type="button" style="border:none;background:none;color:var(--ink-tertiary);font-size:15px;cursor:pointer;" data-del-draft="${i}">✕</button>
         </div>
@@ -2043,6 +2123,11 @@
       }
     });
 
+    body.querySelectorAll('[data-name-draft]').forEach((inp) => inp.addEventListener('change', () => {
+      const d = labScanState.drafts[Number(inp.dataset.nameDraft)];
+      const clean = inp.value.trim();
+      if (clean) d.metricName = clean;
+    }));
     body.querySelectorAll('[data-del-draft]').forEach((b) => b.addEventListener('click', () => {
       labScanState.drafts.splice(Number(b.dataset.delDraft), 1);
       renderLabScannerSheet();

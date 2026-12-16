@@ -689,6 +689,8 @@ private fun LabDraftRowCard(
     onDelete: () -> Unit
 ) {
     val colors = LocalWarmCareColors.current
+    var editingName by remember(draft.metricName) { mutableStateOf(false) }
+    var nameText by remember(draft.metricName) { mutableStateOf(draft.metricName) }
     var valText by remember(draft.metricName, draft.notApplicable, draft.value) {
         mutableStateOf(
             if (draft.notApplicable) "" else draft.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""
@@ -711,38 +713,72 @@ private fun LabDraftRowCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (editingName) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = draft.metricName,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.inkPrimary
+                    OutlinedTextField(
+                        value = nameText,
+                        onValueChange = { nameText = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text("修改指标名称", style = MaterialTheme.typography.labelSmall) }
                     )
-                    if (draft.sourceTag.isNotBlank()) {
-                        WarmPillBadge(
-                            text = draft.sourceTag,
-                            containerColor = colors.elevated,
-                            contentColor = colors.inkSecondary
-                        )
-                    }
-                    if (!draft.notApplicable && (draft.flag == "H" || draft.flag == "L")) {
-                        WarmPillBadge(
-                            text = if (draft.flag == "H") "偏高 ↑" else "偏低 ↓",
-                            containerColor = colors.roseSoft,
-                            contentColor = colors.rose
-                        )
-                    }
+                    TextButton(
+                        onClick = {
+                            val clean = nameText.trim()
+                            if (clean.isNotEmpty()) {
+                                onChange(draft.copy(metricName = LabReportParser.canonicalizeMetricName(clean)))
+                            }
+                            editingName = false
+                        }
+                    ) { Text("确定", fontWeight = FontWeight.Bold) }
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "移除", tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = draft.metricName,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.inkPrimary
+                        )
+                        if (draft.sourceTag.isNotBlank()) {
+                            WarmPillBadge(
+                                text = draft.sourceTag,
+                                containerColor = colors.elevated,
+                                contentColor = colors.inkSecondary
+                            )
+                        }
+                        if (!draft.notApplicable && (draft.flag == "H" || draft.flag == "L")) {
+                            WarmPillBadge(
+                                text = if (draft.flag == "H") "偏高 ↑" else "偏低 ↓",
+                                containerColor = colors.roseSoft,
+                                contentColor = colors.rose
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { editingName = true },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                        ) {
+                            Text("改名", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                        }
+                        IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "移除", tint = colors.inkMuted, modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
 

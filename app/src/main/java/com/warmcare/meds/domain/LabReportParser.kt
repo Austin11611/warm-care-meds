@@ -47,32 +47,23 @@ private data class KnownLabMetricSpec(
 )
 
 /**
- * 医院抽血化验单（血常规 / 肝肾功能 / 电解质 / 肿瘤标志物 / 炎症凝血等）离线解析引擎。
- * 支持按 2D 行坐标重建表格行，也支持纯文本逐行解析。
+ * 医院抽血化验单（纸质报告单 + 微信小程序/医院App手机多行卡片截图）离线解析引擎。
+ * v1.2.1 重点增强：
+ * 1. 自动拼接手机端两行/三行卡片布局（如上方「指标名 + 数值」、下方「参考值：3.50-9.50」），绝不再把「参考值」误识为指标名；
+ * 2. 自动拼接换行拆开的「指标名行 + 英文缩写/数值行」；
+ * 3. 内置完整血常规五分类（24项）+ 肝肾功 + 电解质 + 凝血 + 肿瘤标志物共 58 项常见指标词典，同时兼容任意自定义项目。
  */
 object LabReportParser {
 
     private val KNOWN_SPECS = listOf(
-        // 血常规核心指标
+        // 血常规五分类（全套常见 24 项，长词/特定词排在短词前面）
         KnownLabMetricSpec(
             CareConstants.METRIC_WBC, "×10⁹/L", 3.5, 9.5,
-            listOf("白细胞计数", "白细胞总数", "白细胞", "WBC")
+            listOf("白细胞计数", "白细胞总数", "白细胞数目", "白细胞", "WBC")
         ),
         KnownLabMetricSpec(
             CareConstants.METRIC_ANC, "×10⁹/L", 1.8, 6.3,
-            listOf("中性粒细胞绝对值", "中性粒细胞计数", "中性粒绝对值", "中性粒细胞数", "NEUT#", "NEU#", "ANC", "GRAN#")
-        ),
-        KnownLabMetricSpec(
-            CareConstants.METRIC_PLT, "×10⁹/L", 125.0, 350.0,
-            listOf("血小板计数", "血小板总数", "血小板", "PLT")
-        ),
-        KnownLabMetricSpec(
-            CareConstants.METRIC_HGB, "g/L", 115.0, 150.0,
-            listOf("血红蛋白浓度", "血红蛋白", "血色素", "HGB", "HB")
-        ),
-        KnownLabMetricSpec(
-            "红细胞 (RBC)", "×10¹²/L", 3.8, 5.1,
-            listOf("红细胞计数", "红细胞", "RBC")
+            listOf("中性粒细胞绝对值", "中性粒细胞计数", "中性粒绝对值", "中性粒细胞数目", "中性粒细胞数", "NEUT#", "NEU#", "ANC", "GRAN#")
         ),
         KnownLabMetricSpec(
             "中性粒细胞% (NEUT%)", "%", 40.0, 75.0,
@@ -80,7 +71,7 @@ object LabReportParser {
         ),
         KnownLabMetricSpec(
             "淋巴细胞绝对值 (LYM#)", "×10⁹/L", 1.1, 3.2,
-            listOf("淋巴细胞绝对值", "淋巴细胞计数", "淋巴细胞数", "LYMPH#", "LYM#")
+            listOf("淋巴细胞绝对值", "淋巴细胞计数", "淋巴细胞数目", "淋巴细胞数", "LYMPH#", "LYM#")
         ),
         KnownLabMetricSpec(
             "淋巴细胞% (LYM%)", "%", 20.0, 50.0,
@@ -88,11 +79,79 @@ object LabReportParser {
         ),
         KnownLabMetricSpec(
             "单核细胞绝对值 (MONO#)", "×10⁹/L", 0.1, 0.6,
-            listOf("单核细胞绝对值", "单核细胞计数", "MONO#", "MON#")
+            listOf("单核细胞绝对值", "单核细胞计数", "单核细胞数目", "单核细胞数", "MONO#", "MON#")
+        ),
+        KnownLabMetricSpec(
+            "单核细胞% (MONO%)", "%", 3.0, 10.0,
+            listOf("单核细胞百分比", "单核细胞比率", "单核细胞比值", "MONO%", "MON%")
+        ),
+        KnownLabMetricSpec(
+            "嗜酸性粒细胞绝对值 (EOS#)", "×10⁹/L", 0.02, 0.52,
+            listOf("嗜酸性粒细胞绝对值", "嗜酸性粒细胞计数", "嗜酸粒细胞绝对值", "嗜酸性粒细胞数目", "EO#", "EOS#")
+        ),
+        KnownLabMetricSpec(
+            "嗜酸性粒细胞% (EOS%)", "%", 0.4, 8.0,
+            listOf("嗜酸性粒细胞百分比", "嗜酸性粒细胞比率", "嗜酸粒细胞百分比", "EO%", "EOS%")
+        ),
+        KnownLabMetricSpec(
+            "嗜碱性粒细胞绝对值 (BASO#)", "×10⁹/L", 0.0, 0.06,
+            listOf("嗜碱性粒细胞绝对值", "嗜碱性粒细胞计数", "嗜碱粒细胞绝对值", "嗜碱性粒细胞数目", "BASO#", "BA#")
+        ),
+        KnownLabMetricSpec(
+            "嗜碱性粒细胞% (BASO%)", "%", 0.0, 1.0,
+            listOf("嗜碱性粒细胞百分比", "嗜碱性粒细胞比率", "嗜碱粒细胞百分比", "BASO%", "BA%")
+        ),
+        KnownLabMetricSpec(
+            "平均血红蛋白浓度 (MCHC)", "g/L", 316.0, 354.0,
+            listOf("平均血红蛋白浓度", "平均红细胞血红蛋白浓度", "红细胞平均血红蛋白浓度", "MCHC")
+        ),
+        KnownLabMetricSpec(
+            "平均血红蛋白量 (MCH)", "pg", 27.0, 34.0,
+            listOf("平均血红蛋白含量", "平均血红蛋白量", "平均红细胞血红蛋白含量", "平均红细胞血红蛋白量", "MCH")
+        ),
+        KnownLabMetricSpec(
+            "平均红细胞体积 (MCV)", "fL", 82.0, 100.0,
+            listOf("平均红细胞体积", "红细胞平均体积", "MCV")
+        ),
+        KnownLabMetricSpec(
+            "红细胞分布宽度CV (RDW-CV)", "%", 11.6, 14.8,
+            listOf("红细胞分布宽度CV", "红细胞分布宽度变异系数", "RDW-CV", "RDWCV")
+        ),
+        KnownLabMetricSpec(
+            "红细胞分布宽度SD (RDW-SD)", "fL", 37.0, 54.0,
+            listOf("红细胞分布宽度SD", "红细胞分布宽度标准差", "RDW-SD", "RDWSD")
         ),
         KnownLabMetricSpec(
             "红细胞压积 (HCT)", "%", 35.0, 45.0,
-            listOf("红细胞压积", "红细胞比容", "血细胞比容", "HCT")
+            listOf("红细胞压积", "红细胞比容", "血细胞比容", "红细胞比积", "HCT")
+        ),
+        KnownLabMetricSpec(
+            CareConstants.METRIC_HGB, "g/L", 115.0, 150.0,
+            listOf("血红蛋白浓度", "血红蛋白测定", "血红蛋白", "血色素", "HGB", "HB")
+        ),
+        KnownLabMetricSpec(
+            "红细胞 (RBC)", "×10¹²/L", 3.8, 5.1,
+            listOf("红细胞计数", "红细胞数目", "红细胞", "RBC")
+        ),
+        KnownLabMetricSpec(
+            "血小板平均体积 (MPV)", "fL", 7.4, 12.5,
+            listOf("平均血小板体积", "血小板平均体积", "MPV")
+        ),
+        KnownLabMetricSpec(
+            "血小板分布宽度 (PDW)", "fL", 9.0, 17.0,
+            listOf("血小板分布宽度", "PDW")
+        ),
+        KnownLabMetricSpec(
+            "血小板压积 (血小板比容)", "%", 0.11, 0.28,
+            listOf("血小板压积", "血小板比容", "血小板比积")
+        ),
+        KnownLabMetricSpec(
+            "大血小板比率 (P-LCR)", "%", 13.0, 43.0,
+            listOf("大型血小板比率", "大血小板比率", "大血小板比例", "P-LCR", "PLCR")
+        ),
+        KnownLabMetricSpec(
+            CareConstants.METRIC_PLT, "×10⁹/L", 125.0, 350.0,
+            listOf("血小板计数", "血小板总数", "血小板数目", "血小板", "PLT")
         ),
         // 炎症与凝血
         KnownLabMetricSpec(
@@ -115,6 +174,22 @@ object LabReportParser {
             "纤维蛋白原 (FIB)", "g/L", 2.0, 4.0,
             listOf("纤维蛋白原", "FIB")
         ),
+        KnownLabMetricSpec(
+            "凝血酶原时间 (PT)", "s", 9.4, 12.5,
+            listOf("凝血酶原时间", "PT")
+        ),
+        KnownLabMetricSpec(
+            "国际标准化比值 (INR)", "", 0.8, 1.2,
+            listOf("国际标准化比值", "凝血酶原国际标准化比值", "INR")
+        ),
+        KnownLabMetricSpec(
+            "活化部分凝血活酶时间 (APTT)", "s", 25.0, 36.5,
+            listOf("活化部分凝血活酶时间", "部分凝血活酶时间", "APTT")
+        ),
+        KnownLabMetricSpec(
+            "凝血酶时间 (TT)", "s", 10.3, 16.6,
+            listOf("凝血酶时间", "TT")
+        ),
         // 肝功能
         KnownLabMetricSpec(
             "谷丙转氨酶 (ALT)", "U/L", 7.0, 40.0,
@@ -125,20 +200,36 @@ object LabReportParser {
             listOf("天门冬氨酸氨基转移酶", "天冬氨酸氨基转移酶", "谷草转氨酶", "AST", "GOT")
         ),
         KnownLabMetricSpec(
+            "直接胆红素 (DBIL)", "μmol/L", 0.0, 6.8,
+            listOf("直接胆红素", "结合胆红素", "DBIL", "D-BIL")
+        ),
+        KnownLabMetricSpec(
+            "间接胆红素 (IBIL)", "μmol/L", 0.0, 14.0,
+            listOf("间接胆红素", "非结合胆红素", "IBIL", "I-BIL")
+        ),
+        KnownLabMetricSpec(
             "总胆红素 (TBIL)", "μmol/L", 0.0, 21.0,
             listOf("总胆红素", "TBIL", "T-BIL")
         ),
         KnownLabMetricSpec(
-            "直接胆红素 (DBIL)", "μmol/L", 0.0, 6.8,
-            listOf("直接胆红素", "DBIL", "D-BIL")
+            "总胆汁酸 (TBA)", "μmol/L", 0.0, 10.0,
+            listOf("总胆汁酸", "TBA")
+        ),
+        KnownLabMetricSpec(
+            "白球比 (A/G)", "", 1.2, 2.4,
+            listOf("白球比", "白蛋白/球蛋白", "A/G")
+        ),
+        KnownLabMetricSpec(
+            "球蛋白 (GLB)", "g/L", 20.0, 40.0,
+            listOf("球蛋白", "血清球蛋白", "GLB")
         ),
         KnownLabMetricSpec(
             "白蛋白 (ALB)", "g/L", 40.0, 55.0,
-            listOf("白蛋白", "血清白蛋白", "ALB")
+            listOf("血清白蛋白", "白蛋白", "ALB")
         ),
         KnownLabMetricSpec(
             "总蛋白 (TP)", "g/L", 65.0, 85.0,
-            listOf("总蛋白", "血清总蛋白", "TP")
+            listOf("血清总蛋白", "总蛋白", "TP")
         ),
         KnownLabMetricSpec(
             "碱性磷酸酶 (ALP)", "U/L", 35.0, 100.0,
@@ -154,16 +245,20 @@ object LabReportParser {
         ),
         // 肾功能 & 电解质
         KnownLabMetricSpec(
+            "估算肾小球滤过率 (eGFR)", "mL/min", 90.0, 150.0,
+            listOf("估算肾小球滤过率", "肾小球滤过率", "eGFR", "EGFR")
+        ),
+        KnownLabMetricSpec(
             "肌酐 (CREA)", "μmol/L", 41.0, 81.0,
-            listOf("肌酐", "血肌酐", "血清肌酐", "CREA", "Cr", "CRE")
+            listOf("血清肌酐", "血肌酐", "肌酐", "CREA", "Cr", "CRE")
         ),
         KnownLabMetricSpec(
             "尿素 (UREA)", "mmol/L", 2.6, 7.5,
-            listOf("尿素氮", "尿素", "血尿素", "UREA", "BUN")
+            listOf("尿素氮", "血尿素", "尿素", "UREA", "BUN")
         ),
         KnownLabMetricSpec(
             "尿酸 (UA)", "μmol/L", 155.0, 357.0,
-            listOf("尿酸", "血尿酸", "UA")
+            listOf("血尿酸", "尿酸", "UA")
         ),
         KnownLabMetricSpec(
             "血钾 (K)", "mmol/L", 3.5, 5.3,
@@ -183,9 +278,9 @@ object LabReportParser {
         ),
         KnownLabMetricSpec(
             "血糖 (GLU)", "mmol/L", 3.9, 6.1,
-            listOf("葡萄糖", "空腹血糖", "血糖", "GLU")
+            listOf("空腹血糖", "葡萄糖", "血糖", "GLU")
         ),
-        // 常见肿瘤标志物（依托泊苷常见于小细胞肺癌/生殖细胞瘤等）
+        // 常见肿瘤标志物
         KnownLabMetricSpec(
             "癌胚抗原 (CEA)", "ng/mL", 0.0, 5.0,
             listOf("癌胚抗原", "CEA")
@@ -216,17 +311,29 @@ object LabReportParser {
         "姓名", "性别", "年龄", "科室", "病区", "床号", "样本号", "标本号", "条码",
         "申请医生", "检验者", "审核者", "打印时间", "采样时间", "报告时间", "接收时间",
         "核收时间", "送检时间", "门诊号", "住院号", "病历号", "临床诊断", "检验报告单",
-        "检验科", "仅对本次", "此结果", "项目名称", "代号", "英文简称", "参考区间", "参考范围",
-        "标本类型", "仪器型号", "联系电话", "页码", "第1页", "地址"
+        "检验科", "仅对本次", "此结果", "项目名称", "代号", "英文简称",
+        "标本类型", "仪器型号", "联系电话", "页码", "第1页", "地址", "报告解读", "查看历史", "趋势图"
+    )
+
+    // Lines that carry ONLY reference range metadata for the metric card directly above them!
+    private val REFERENCE_LINE_REGEX = Regex(
+        """^\s*(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准|参考)\s*[:：]?.*"""
+    )
+
+    private val FORBIDDEN_METRIC_NAME_PREFIXES = listOf(
+        "参考值", "参考范围", "参考区间", "正常值", "正常范围", "参考",
+        "检验结果", "检测结果", "结果", "单位", "提示", "状态", "异常",
+        "男", "女", "成人", "儿童", "项目", "指标", "标准"
     )
 
     private val UNIT_REGEX = Regex(
-        """(10\^[0-9]+/L|×10[⁹¹²0-9]+/L|x10\^?[0-9]+/L|g/L|mg/L|ug/L|μg/L|ng/mL|pg/mL|U/L|U/mL|IU/L|umol/L|μmol/L|mmol/L|fL|pg|%|s|秒|mm/h)""",
+        """(10\^[0-9]+/L|×10[⁹¹²0-9]+/L|x10\^?[0-9]+/L|g/L|mg/L|ug/L|μg/L|ng/mL|pg/mL|U/L|U/mL|IU/L|umol/L|μmol/L|mmol/L|mL/min|fL|pg|%|s|秒|mm/h)""",
         RegexOption.IGNORE_CASE
     )
 
     private val RANGE_REGEX = Regex("""(\d+(?:\.\d+)?)\s*[-~～—–]\s*(\d+(?:\.\d+)?)""")
     private val UPPER_ONLY_RANGE_REGEX = Regex("""[<＜≤]\s*(\d+(?:\.\d+)?)""")
+    private val LOWER_ONLY_RANGE_REGEX = Regex("""[>＞≥]\s*(\d+(?:\.\d+)?)""")
     private val DATE_EXTRACT_REGEX = Regex("""(202[4-9])\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})""")
 
     fun canonicalizeMetricName(rawName: String): String {
@@ -244,11 +351,6 @@ object LabReportParser {
         return matchKnownSpec(metricName)?.defaultUnit.orEmpty()
     }
 
-    /**
-     * 连续多张滚动/分页化验单截图智能追加合并与重叠行去重：
-     * - 同名指标自动去重（保留已有数值或用新扫描的数值补全不适用/空值，并补全缺失的单位和参考区间）
-     * - 新指标按顺序追加到列表末尾，并附带来源标记（如 "图1"、"图2"）
-     */
     fun mergeDrafts(
         existing: List<ParsedLabMetricDraft>,
         incoming: List<ParsedLabMetricDraft>,
@@ -340,10 +442,16 @@ object LabReportParser {
     fun parseFromLines(lines: List<String>): ParsedLabReport {
         val rawJoined = lines.joinToString("\n")
         val detectedDate = detectReportDate(lines)
+
+        // Step 1: Stitch mobile 2-line / 3-line hospital report cards!
+        // e.g. Line 1: "平均血红蛋白浓度   332" + Line 2: "参考值：316-354 g/L"
+        // or   Line 1: "白细胞计数" + Line 2: "WBC  4.52 ×10^9/L" + Line 3: "参考值：3.50-9.50"
+        val stitchedLines = stitchMobileCardLines(lines)
+
         val seenNames = LinkedHashSet<String>()
         val results = mutableListOf<ParsedLabMetricDraft>()
 
-        for (line in lines) {
+        for (line in stitchedLines) {
             val parsed = parseSingleRow(line) ?: continue
             if (seenNames.add(parsed.metricName)) {
                 results.add(parsed)
@@ -357,8 +465,119 @@ object LabReportParser {
         )
     }
 
+    private fun stitchMobileCardLines(lines: List<String>): List<String> {
+        val stitched = mutableListOf<String>()
+
+        for (raw in lines) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+
+            // Case 1: Line begins with "参考值/参考范围/参考区间" (even if right-aligned Value got grouped on this same Y-row!)
+            // Attach it to the preceding metric line unless the preceding line already has a reference clause attached.
+            if (isReferenceStartLine(line)) {
+                if (stitched.isNotEmpty() && !isHeaderNoiseLine(stitched.last()) && !hasReferenceClause(stitched.last())) {
+                    stitched[stitched.lastIndex] = "${stitched.last()}  $line"
+                }
+                continue
+            }
+
+            // Case 2: Previous line still lacks a standalone measured value (orphan name or "Name + 参考值：..."),
+            // and current line starts with a number or short English code + number (e.g. "4.52 ↑ 10^9/L" or "WBC 4.52")
+            if (stitched.isNotEmpty() && looksLikeLineMissingValue(stitched.last()) && looksLikeValueContinuation(line)) {
+                stitched[stitched.lastIndex] = "${stitched.last()}  $line"
+                continue
+            }
+
+            stitched.add(line)
+        }
+        return stitched
+    }
+
+    private fun isHeaderNoiseLine(line: String): Boolean {
+        return HEADER_NOISE_KEYWORDS.any { line.contains(it) } || DATE_EXTRACT_REGEX.containsMatchIn(line)
+    }
+
+    private fun isReferenceStartLine(line: String): Boolean {
+        if (REFERENCE_LINE_REGEX.matches(line)) return true
+        if (Regex("""^\s*(?:男|女|成人|儿童)?\s*[:：]?\s*\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?.*""").matches(line)) {
+            return true
+        }
+        return false
+    }
+
+    private fun hasReferenceClause(line: String): Boolean {
+        return Regex("""(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围)""").containsMatchIn(line)
+    }
+
+    private fun looksLikeLineMissingValue(line: String): Boolean {
+        if (isHeaderNoiseLine(line) || isReferenceStartLine(line)) return false
+        val withoutRef = stripReferenceClausesAndExtractRange(line).first.trim()
+        if (withoutRef.length !in 2..26) return false
+        val hasChinese = withoutRef.count { it in '\u4e00'..'\u9fa5' } >= 2
+        if (!hasChinese) return false
+        val strippedCode = withoutRef
+            .replace(Regex("""(?i)(CYFRA\s*21-?1|CA\s*-?\s*\d{2,3}(?:-\d)?|IL-?\d+|B\d{1,2})"""), "")
+            .replace(Regex("""(?<=[\u4e00-\u9fa5A-Za-z])\d{1,3}(?=[\u4e00-\u9fa5A-Za-z])"""), "")
+        return !Regex("""(?<![\d.])\d+(?:\.\d+)?""").containsMatchIn(strippedCode)
+    }
+
+    private fun looksLikeValueContinuation(line: String): Boolean {
+        if (isHeaderNoiseLine(line) || isReferenceStartLine(line)) return false
+        return Regex("""^\s*(?:[A-Za-z][A-Za-z0-9#%/-]{0,10}\s+)?\d{1,5}(?:\.\d{1,3})?""").containsMatchIn(line)
+    }
+
+    /**
+     * 精准剥离行内「参考值：3.50-9.50」「参考范围：男130-175 女115-150」「参考值：<10.0」等片段，
+     * 而不吞掉排在同一行右侧的真实检验结果数值（解决微信/医院小程序右侧居中数值与参考值同行的错位问题）。
+     */
+    private fun stripReferenceClausesAndExtractRange(input: String): Triple<String, Double?, Double?> {
+        var text = input
+        var refLow: Double? = null
+        var refHigh: Double? = null
+
+        // Pattern matching labeled reference segments (including optional multi-gender ranges)
+        val labeledRefRegex = Regex(
+            """(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:(?:(?:男|女|成人|儿童)\s*[:：]?\s*)?(?:\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?|[<＜≤>＞≥]\s*\d+(?:\.\d+)?)\s*[,，;；/]*\s*)+"""
+        )
+        labeledRefRegex.findAll(text).forEach { m ->
+            val seg = m.value
+            if (refLow == null && refHigh == null) {
+                RANGE_REGEX.find(seg)?.let { rm ->
+                    refLow = rm.groupValues[1].toDoubleOrNull()
+                    refHigh = rm.groupValues[2].toDoubleOrNull()
+                } ?: UPPER_ONLY_RANGE_REGEX.find(seg)?.let { um ->
+                    refLow = 0.0
+                    refHigh = um.groupValues[1].toDoubleOrNull()
+                } ?: LOWER_ONLY_RANGE_REGEX.find(seg)?.let { lm ->
+                    refLow = lm.groupValues[1].toDoubleOrNull()
+                }
+            }
+        }
+        text = labeledRefRegex.replace(text, " ")
+
+        // Remove any leftover bare "参考值:" label without numeric range (e.g. "参考值：阴性" or cut-off label)
+        text = text.replace(Regex("""(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:阴性|阳性|正常)?"""), " ")
+
+        // Also extract & remove any remaining unlabeled numeric ranges like "3.50-9.50" or "<10.0"
+        if (refLow == null && refHigh == null) {
+            RANGE_REGEX.find(text)?.let { rm ->
+                refLow = rm.groupValues[1].toDoubleOrNull()
+                refHigh = rm.groupValues[2].toDoubleOrNull()
+            } ?: UPPER_ONLY_RANGE_REGEX.find(text)?.let { um ->
+                refLow = 0.0
+                refHigh = um.groupValues[1].toDoubleOrNull()
+            } ?: LOWER_ONLY_RANGE_REGEX.find(text)?.let { lm ->
+                refLow = lm.groupValues[1].toDoubleOrNull()
+            }
+        }
+        text = RANGE_REGEX.replace(text, " ")
+        text = UPPER_ONLY_RANGE_REGEX.replace(text, " ")
+        text = LOWER_ONLY_RANGE_REGEX.replace(text, " ")
+
+        return Triple(text.replace(Regex("""\s+"""), " ").trim(), refLow, refHigh)
+    }
+
     private fun detectReportDate(lines: List<String>): String? {
-        // Prefer lines mentioning 采样 / 检验 / 报告 / 送检
         val prioritized = lines.filter {
             it.contains("采样") || it.contains("报告") || it.contains("检验") || it.contains("送检") || it.contains("日期")
         } + lines
@@ -377,44 +596,25 @@ object LabReportParser {
     private fun parseSingleRow(rawLine: String): ParsedLabMetricDraft? {
         val trimmed = rawLine.trim()
         if (trimmed.length < 3) return null
-        if (HEADER_NOISE_KEYWORDS.any { trimmed.contains(it) }) return null
-        // Skip lines that look purely like timestamps or IDs
-        if (DATE_EXTRACT_REGEX.containsMatchIn(trimmed)) return null
+        if (isHeaderNoiseLine(trimmed)) return null
+        if (isReferenceStartLine(trimmed)) return null
 
         // Strip leading table row number like "1 ", "02.", "12)"
         val line = trimmed.replace(Regex("""^\d{1,2}\s*[.、)\s]\s*(?=[\u4e00-\u9fa5A-Za-z])"""), "")
 
-        // Extract reference range (and remove it from value search space)
-        var refLow: Double? = null
-        var refHigh: Double? = null
-        var lineWithoutRange = line
-        val rangeMatch = RANGE_REGEX.find(line)
-        if (rangeMatch != null) {
-            refLow = rangeMatch.groupValues[1].toDoubleOrNull()
-            refHigh = rangeMatch.groupValues[2].toDoubleOrNull()
-            lineWithoutRange = line.removeRange(rangeMatch.range)
-        } else {
-            val upperMatch = UPPER_ONLY_RANGE_REGEX.find(line)
-            if (upperMatch != null) {
-                refLow = 0.0
-                refHigh = upperMatch.groupValues[1].toDoubleOrNull()
-                lineWithoutRange = line.removeRange(upperMatch.range)
-            }
-        }
+        // Extract unit BEFORE stripping reference clause (in case unit was placed right after reference range)
+        val unitMatchInFull = UNIT_REGEX.find(line)
+        val detectedUnit = unitMatchInFull?.value.orEmpty()
 
-        // Extract unit (and remove it so "10^9/L" doesn't get parsed as numeric value "10"!)
-        val unitMatch = UNIT_REGEX.find(lineWithoutRange)
-        val detectedUnit = unitMatch?.value.orEmpty()
-        val lineForValue = if (unitMatch != null) {
-            lineWithoutRange.removeRange(unitMatch.range)
-        } else {
-            lineWithoutRange
-        }
+        // Precisely remove reference ranges & labels ("参考值：3.50-9.50") while keeping right-column result values intact!
+        val (withoutRef, refLow, refHigh) = stripReferenceClausesAndExtractRange(line)
+        if (withoutRef.isBlank()) return null
 
-        // First try known metric dictionary match
+        val lineForValue = UNIT_REGEX.replace(withoutRef, " ").replace(Regex("""\s+"""), " ").trim()
+
+        // Match known metric dictionary on the main metric part
         val knownSpec = matchKnownSpec(lineForValue)
 
-        // Find numeric measurement value
         // Mask digits embedded inside indicator names like "细胞角蛋白19片段", "CYFRA21-1", "CA125", "CA19-9", "B12"
         val cleanedForNum = lineForValue
             .replace(Regex("""(?i)(CYFRA\s*21-?1|CA\s*-?\s*\d{2,3}(?:-\d)?|IL-?\d+|CD\d+|Ig[GAMED]|B\d{1,2}|CK-?MB|T[34])"""), " ")
@@ -424,7 +624,6 @@ object LabReportParser {
         val candidates = valueRegex.findAll(cleanedForNum).toList()
         if (candidates.isEmpty()) return null
 
-        // Prefer standalone measurement numbers (separated from the indicator name on the left)
         val valueMatch = candidates.firstOrNull { m ->
             val v = m.groupValues[1].toDoubleOrNull() ?: return@firstOrNull false
             val prevChar = if (m.range.first > 0) cleanedForNum[m.range.first - 1] else ' '
@@ -438,11 +637,6 @@ object LabReportParser {
         val value = valueMatch.groupValues[1].toDoubleOrNull() ?: return null
         val flagSymbol = valueMatch.groupValues[2]
 
-        // Extract candidate metric name (text to the left of the value)
-        val rawNamePart = cleanedForNum.substring(0, valueMatch.range.first)
-            .replace(Regex("""[：:|\[\]()（）*↑↓]+$"""), "")
-            .trim()
-
         val finalName: String
         val finalUnit: String
         val finalRefLow: Double?
@@ -454,15 +648,14 @@ object LabReportParser {
             finalRefLow = refLow ?: knownSpec.defaultRefLow
             finalRefHigh = refHigh ?: knownSpec.defaultRefHigh
         } else {
-            // Generic hospital indicator fallback: require at least 2 CJK chars or 2+ Latin letters
             val originalNamePart = lineForValue.substring(0, valueMatch.range.first.coerceAtMost(lineForValue.length))
                 .replace(Regex("""[：:|\[\]*↑↓]+$"""), "")
                 .trim()
             val cleanGeneric = originalNamePart.replace(Regex("""\s+"""), " ").trim()
+            if (isForbiddenMetricName(cleanGeneric)) return null
             val hasChinese = cleanGeneric.count { it in '\u4e00'..'\u9fa5' } >= 2
             val hasAlpha = cleanGeneric.count { it in 'A'..'Z' || it in 'a'..'z' } >= 2
             if ((!hasChinese && !hasAlpha) || cleanGeneric.length > 26) return null
-            // Require either a detected unit OR a reference range for unknown indicators to avoid random text noise
             if (detectedUnit.isBlank() && refLow == null && refHigh == null) return null
 
             finalName = cleanGeneric
@@ -472,8 +665,8 @@ object LabReportParser {
         }
 
         val computedFlag = when {
-            flagSymbol.contains("↑") || flagSymbol.equals("H", ignoreCase = true) || line.contains("↑") -> "H"
-            flagSymbol.contains("↓") || flagSymbol.equals("L", ignoreCase = true) || line.contains("↓") -> "L"
+            flagSymbol.contains("↑") || flagSymbol.equals("H", ignoreCase = true) || withoutRef.contains("↑") -> "H"
+            flagSymbol.contains("↓") || flagSymbol.equals("L", ignoreCase = true) || withoutRef.contains("↓") -> "L"
             finalRefHigh != null && value > finalRefHigh -> "H"
             finalRefLow != null && value < finalRefLow -> "L"
             else -> ""
@@ -490,12 +683,31 @@ object LabReportParser {
         )
     }
 
+    private fun isForbiddenMetricName(name: String): Boolean {
+        val compact = name.replace(Regex("""[\s：:（）()\-]"""), "")
+        if (compact.isEmpty()) return true
+        return FORBIDDEN_METRIC_NAME_PREFIXES.any { prefix ->
+            compact == prefix || compact.startsWith(prefix)
+        }
+    }
+
     private fun matchKnownSpec(text: String): KnownLabMetricSpec? {
         val upper = text.uppercase()
-        // Check longer Chinese/full aliases first, then exact word-boundary short English codes
         for (spec in KNOWN_SPECS) {
             for (alias in spec.aliases) {
                 if (alias == "白蛋白" && Regex("""[前红球脂糖角微铁肌]白蛋白""").containsMatchIn(text)) {
+                    continue
+                }
+                if (alias == "血红蛋白" && Regex("""平均(?:红细胞)?血红蛋白""").containsMatchIn(text)) {
+                    continue
+                }
+                if (alias == "血小板" && Regex("""(?:平均|大|大型)血小板|血小板(?:压积|比容|分布|平均)""").containsMatchIn(text)) {
+                    continue
+                }
+                if (alias == "红细胞" && Regex("""平均红细胞|红细胞(?:分布|压积|比容|平均)""").containsMatchIn(text)) {
+                    continue
+                }
+                if (alias == "球蛋白" && Regex("""[免疫微糖白]球蛋白|白球比""").containsMatchIn(text)) {
                     continue
                 }
                 val isShortAscii = alias.all { it.code < 128 } && alias.length <= 5
