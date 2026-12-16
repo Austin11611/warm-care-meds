@@ -1,0 +1,901 @@
+:root {
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+
+  /* Warm Apricot Linen + iOS 26 Liquid Glass (Light) */
+  --bg-base: #FBF7F2;
+  --orb-1: rgba(238, 168, 132, 0.34);
+  --orb-2: rgba(176, 152, 212, 0.25);
+  --orb-3: rgba(132, 186, 158, 0.24);
+
+  --glass-bg: rgba(255, 253, 249, 0.72);
+  --glass-bg-strong: rgba(255, 253, 250, 0.86);
+  --glass-sub: rgba(246, 239, 230, 0.64);
+  --glass-border: rgba(255, 255, 255, 0.88);
+  --glass-hairline: rgba(120, 92, 68, 0.11);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(140, 108, 82, 0.06);
+  --glass-shadow: 0 12px 32px -8px rgba(84, 58, 36, 0.08), 0 2px 6px rgba(84, 58, 36, 0.04);
+
+  --ink-primary: #231C17;
+  --ink-secondary: #685A4F;
+  --ink-tertiary: #96877B;
+
+  --etoposide: #C8633B;
+  --etoposide-soft: rgba(200, 99, 59, 0.13);
+  --fentanyl: #7B5D9B;
+  --fentanyl-soft: rgba(123, 93, 155, 0.13);
+  --blood: #B87624;
+  --blood-soft: rgba(184, 118, 36, 0.14);
+  --sage: #3F7A5E;
+  --sage-soft: rgba(63, 122, 94, 0.13);
+  --rose: #C84B4B;
+  --rose-soft: rgba(200, 75, 75, 0.13);
+
+  --radius-card: 26px;
+  --radius-pill: 999px;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-theme="dark"] {
+  --bg-base: #15110E;
+  --orb-1: rgba(196, 104, 64, 0.22);
+  --orb-2: rgba(132, 98, 178, 0.20);
+  --orb-3: rgba(76, 138, 108, 0.16);
+
+  --glass-bg: rgba(36, 30, 26, 0.68);
+  --glass-bg-strong: rgba(42, 35, 30, 0.86);
+  --glass-sub: rgba(52, 43, 37, 0.62);
+  --glass-border: rgba(255, 240, 226, 0.13);
+  --glass-hairline: rgba(255, 238, 222, 0.10);
+  --glass-specular: inset 0 1px 0 rgba(255, 244, 234, 0.16), inset 0 -1px 0 rgba(0, 0, 0, 0.3);
+  --glass-shadow: 0 16px 36px -10px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.3);
+
+  --ink-primary: #F7EFE6;
+  --ink-secondary: #C2B4A6;
+  --ink-tertiary: #8E7F72;
+
+  --etoposide: #E58760;
+  --etoposide-soft: rgba(229, 135, 96, 0.20);
+  --fentanyl: #B998DE;
+  --fentanyl-soft: rgba(185, 152, 222, 0.20);
+  --blood: #E4A652;
+  --blood-soft: rgba(228, 166, 82, 0.20);
+  --sage: #74B696;
+  --sage-soft: rgba(116, 182, 150, 0.20);
+  --rose: #EB7B7B;
+  --rose-soft: rgba(235, 123, 123, 0.20);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--bg-base);
+  color: var(--ink-primary);
+  font-family: var(--font-text);
+  font-size: 15px;
+  line-height: 1.48;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior-y: none;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm Ambient Mesh Backdrop for Authentic Liquid Glass Refraction */
+.ambient-mesh {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--bg-base);
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(78px);
+  opacity: 0.92;
+  transform: translate3d(0, 0, 0);
+}
+
+.orb-1 {
+  width: 340px;
+  height: 340px;
+  top: -80px;
+  right: -70px;
+  background: var(--orb-1);
+}
+
+.orb-2 {
+  width: 320px;
+  height: 320px;
+  top: 34%;
+  left: -110px;
+  background: var(--orb-2);
+}
+
+.orb-3 {
+  width: 300px;
+  height: 300px;
+  bottom: 40px;
+  right: -90px;
+  background: var(--orb-3);
+}
+
+/* App Shell */
+.app-shell {
+  position: relative;
+  z-index: 1;
+  max-width: 520px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px));
+}
+
+/* Sticky iOS Translucent Header */
+.ios-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 12px;
+  background: color-mix(in srgb, var(--bg-base) 74%, transparent);
+  backdrop-filter: blur(26px) saturate(180%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 0.5px solid var(--glass-hairline);
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.app-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+
+.app-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.glass-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  box-shadow: var(--glass-specular), 0 4px 12px rgba(0, 0, 0, 0.05);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.2s var(--spring), background 0.2s ease;
+}
+
+.glass-icon-btn:active {
+  transform: scale(0.94);
+}
+
+.glass-icon-btn.accent-blood {
+  background: var(--blood-soft);
+  color: var(--blood);
+  border-color: color-mix(in srgb, var(--blood) 30%, var(--glass-border));
+}
+
+.glass-icon-btn.round-only {
+  width: 36px;
+  padding: 0;
+}
+
+/* Main Content */
+.main-content {
+  padding: 14px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Liquid Glass Card */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.glass-card.tint-etoposide {
+  border-color: color-mix(in srgb, var(--etoposide) 30%, var(--glass-border));
+}
+
+.glass-card.tint-fentanyl {
+  border-color: color-mix(in srgb, var(--fentanyl) 30%, var(--glass-border));
+}
+
+.glass-card.tint-blood {
+  border-color: color-mix(in srgb, var(--blood) 32%, var(--glass-border));
+}
+
+.glass-card.tint-sage {
+  border-color: color-mix(in srgb, var(--sage) 32%, var(--glass-border));
+}
+
+.glass-card.tint-rose {
+  border-color: color-mix(in srgb, var(--rose) 38%, var(--glass-border));
+}
+
+.glass-subcard {
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-hairline);
+  border-radius: 18px;
+  padding: 12px 14px;
+}
+
+/* Section Header */
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sec-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.sec-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sec-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.sec-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+/* Pill Badges */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pill-etoposide { background: var(--etoposide-soft); color: var(--etoposide); }
+.pill-fentanyl { background: var(--fentanyl-soft); color: var(--fentanyl); }
+.pill-blood { background: var(--blood-soft); color: var(--blood); }
+.pill-sage { background: var(--sage-soft); color: var(--sage); }
+.pill-rose { background: var(--rose-soft); color: var(--rose); }
+.pill-neutral { background: var(--glass-sub); color: var(--ink-secondary); }
+
+/* Progress Track */
+.progress-track {
+  width: 100%;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--glass-sub);
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--etoposide), #E08D61);
+  transition: width 0.55s var(--spring);
+}
+
+/* 3-col Mini Stat Row */
+.stat-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stat-tile {
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-hairline);
+  border-radius: 16px;
+  padding: 10px 10px;
+}
+
+.stat-tile-label {
+  font-size: 11px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.stat-tile-val {
+  margin-top: 3px;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* Dose Toggle Grid */
+.dose-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.dose-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--glass-sub);
+  color: var(--ink-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s var(--spring), background 0.22s ease, border-color 0.22s ease;
+}
+
+.dose-btn:active {
+  transform: scale(0.96);
+}
+
+.dose-btn.active-etoposide {
+  background: linear-gradient(135deg, #D06C43, #B85630);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 18px -6px rgba(200, 99, 59, 0.5);
+}
+
+.dose-btn.active-fentanyl {
+  background: linear-gradient(135deg, #8668A8, #6B4F8A);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 8px 18px -6px rgba(123, 93, 155, 0.5);
+}
+
+.dose-btn-kicker {
+  font-size: 11.5px;
+  opacity: 0.78;
+  font-weight: 500;
+}
+
+.dose-btn-main {
+  font-size: 14px;
+  font-weight: 700;
+  margin-top: 2px;
+}
+
+.dose-check-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--glass-bg-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dose-btn.active-etoposide .dose-check-dot {
+  background: #fff;
+  color: var(--etoposide);
+}
+
+.dose-btn.active-fentanyl .dose-check-dot {
+  background: #fff;
+  color: var(--fentanyl);
+}
+
+/* iOS Tactile Buttons */
+.ios-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: none;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s var(--spring), opacity 0.2s ease;
+  width: 100%;
+}
+
+.ios-btn:active {
+  transform: scale(0.97);
+}
+
+.ios-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ios-btn-etoposide {
+  background: linear-gradient(135deg, #D06C43, #B85630);
+  color: #fff;
+  box-shadow: 0 8px 20px -6px rgba(200, 99, 59, 0.45);
+}
+
+.ios-btn-fentanyl {
+  background: linear-gradient(135deg, #8668A8, #6B4F8A);
+  color: #fff;
+  box-shadow: 0 8px 20px -6px rgba(123, 93, 155, 0.45);
+}
+
+.ios-btn-blood {
+  background: linear-gradient(135deg, #C9852D, #A8681C);
+  color: #fff;
+  box-shadow: 0 8px 20px -6px rgba(184, 118, 36, 0.45);
+}
+
+.ios-btn-sage {
+  background: linear-gradient(135deg, #49896B, #376B52);
+  color: #fff;
+  box-shadow: 0 8px 20px -6px rgba(63, 122, 94, 0.42);
+}
+
+.ios-btn-rose {
+  background: linear-gradient(135deg, #D45858, #B83E3E);
+  color: #fff;
+  box-shadow: 0 8px 20px -6px rgba(200, 75, 75, 0.42);
+}
+
+.ios-btn-outline {
+  background: var(--glass-bg-strong);
+  color: var(--ink-primary);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--glass-specular);
+}
+
+.ios-btn-outline.blood-outline {
+  color: var(--blood);
+  border-color: color-mix(in srgb, var(--blood) 40%, transparent);
+}
+
+.ios-btn-sm {
+  min-height: 38px;
+  font-size: 13px;
+  border-radius: 13px;
+  padding: 0 12px;
+}
+
+.btn-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Inputs & Selects (iOS 16px to prevent Safari auto-zoom) */
+.ios-input, .ios-select, .ios-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--glass-bg-strong);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.ios-input:focus, .ios-select:focus, .ios-textarea:focus {
+  border-color: var(--etoposide);
+  box-shadow: 0 0 0 3px var(--etoposide-soft);
+}
+
+.ios-textarea {
+  min-height: 76px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+/* iOS Segmented Control */
+.ios-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-hairline);
+}
+
+.ios-seg-btn {
+  min-height: 38px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.22s var(--spring);
+}
+
+.ios-seg-btn.active {
+  background: var(--glass-bg-strong);
+  color: var(--ink-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Calendar 7-day Grid */
+.week-days-head {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-tertiary);
+}
+
+.week-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+
+.cal-day-cell {
+  min-height: 86px;
+  padding: 6px 3px;
+  border-radius: 14px;
+  border: 1px solid var(--glass-hairline);
+  background: var(--glass-sub);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.18s var(--spring);
+}
+
+.cal-day-cell:active {
+  transform: scale(0.94);
+}
+
+.cal-day-cell.out-cycle { opacity: 0.5; }
+.cal-day-cell.med-day { background: var(--etoposide-soft); border-color: color-mix(in srgb, var(--etoposide) 28%, transparent); }
+.cal-day-cell.med-done { background: var(--sage-soft); border-color: color-mix(in srgb, var(--sage) 32%, transparent); }
+.cal-day-cell.skipped-day { background: var(--blood-soft); border-color: color-mix(in srgb, var(--blood) 38%, transparent); }
+.cal-day-cell.is-today {
+  border: 2px solid var(--etoposide);
+  box-shadow: 0 4px 12px var(--etoposide-soft);
+}
+
+.cal-day-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.cal-day-cell.is-today .cal-day-num {
+  color: var(--etoposide);
+}
+
+.cal-tags {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cal-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 1.5px 2px;
+  border-radius: 6px;
+  text-align: center;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Metric Chips Scroller */
+.chips-scroll {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-hairline);
+  background: var(--glass-sub);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.2s var(--spring);
+}
+
+.chip-btn.active {
+  background: var(--blood);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--blood) 36%, transparent);
+}
+
+.chip-btn.active-etoposide {
+  background: var(--etoposide);
+  border-color: transparent;
+  color: #fff;
+}
+
+/* iOS Health-Grade SVG Chart */
+.chart-wrap {
+  position: relative;
+  border-radius: 20px;
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-hairline);
+  padding: 14px 12px 10px;
+}
+
+.chart-tooltip {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* Floating iOS 26 Liquid Glass Tab Bar */
+.ios-tabbar-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.ios-tabbar {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 6px;
+  border-radius: 30px;
+  background: color-mix(in srgb, var(--glass-bg-strong) 84%, transparent);
+  backdrop-filter: blur(34px) saturate(210%);
+  -webkit-backdrop-filter: blur(34px) saturate(210%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), 0 16px 40px -8px rgba(56, 36, 20, 0.18);
+}
+
+.tab-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 54px;
+  border-radius: 24px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.25s var(--spring);
+}
+
+.tab-item.active {
+  background: var(--etoposide-soft);
+  color: var(--etoposide);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+
+.tab-item:active {
+  transform: scale(0.92);
+}
+
+/* iOS Bottom Sheet Modal */
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(18, 12, 8, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.26s ease;
+}
+
+.sheet-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ios-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(36px) saturate(200%);
+  -webkit-backdrop-filter: blur(36px) saturate(200%);
+  border-radius: 32px 32px 0 0;
+  border-top: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), 0 -16px 48px rgba(0, 0, 0, 0.22);
+  padding: 10px 20px calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateY(100%);
+  transition: transform 0.34s var(--spring);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sheet-backdrop.open .ios-sheet {
+  transform: translateY(0);
+}
+
+.sheet-handle {
+  width: 40px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--ink-tertiary);
+  opacity: 0.4;
+  margin: 0 auto 4px;
+}
+
+/* Toast */
+.ios-toast-wrap {
+  position: fixed;
+  top: calc(18px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  width: calc(100% - 36px);
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.ios-toast {
+  padding: 12px 16px;
+  border-radius: 20px;
+  background: rgba(28, 22, 18, 0.9);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+  animation: toastIn 0.28s var(--spring);
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.hidden {
+  display: none !important;
+}
+
+.muted-text {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.list-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 15px;
+  background: var(--glass-sub);
+  border: 1px solid var(--glass-hairline);
+}
+
+.wrap-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

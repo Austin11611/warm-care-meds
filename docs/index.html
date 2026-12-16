@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>暖程药记 · 依托泊苷与芬太尼护理</title>
+
+  <!-- iPhone Home Screen Web App (PWA) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="暖程药记">
+  <meta name="theme-color" content="#FBF7F2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#15110E" media="(prefers-color-scheme: dark)">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Warm Ambient Mesh for iOS Liquid Glass Refraction -->
+  <div class="ambient-mesh" aria-hidden="true">
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+    <div class="ambient-orb orb-3"></div>
+  </div>
+
+  <!-- Toast Notifications -->
+  <div id="toastWrap" class="ios-toast-wrap" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Sticky iOS Header -->
+    <header class="ios-header">
+      <div class="header-row">
+        <div>
+          <h1 class="app-title">暖程药记</h1>
+          <p class="app-subtitle">依托泊苷 · 芬太尼 · 血检曲线与复查</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" id="btnHeaderScan" class="glass-icon-btn accent-blood" title="识别医院化验单">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5a2 2 0 0 1 2-2h2"/><path d="M16 3h2a2 2 0 0 1 2 2v2"/><path d="M20 17v2a2 2 0 0 1-2 2h-2"/><path d="M8 21H6a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg>
+            <span>化验单</span>
+          </button>
+          <button type="button" id="btnThemeToggle" class="glass-icon-btn round-only" aria-label="切换浅色或深色护眼模式">
+            <svg id="iconTheme" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View Container -->
+    <main id="mainContent" class="main-content"></main>
+  </div>
+
+  <!-- Floating iOS 26 Liquid Glass Tab Bar -->
+  <nav class="ios-tabbar-wrap" aria-label="主导航">
+    <div class="ios-tabbar">
+      <button type="button" class="tab-item active" data-tab="today">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="4"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>今日打卡</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="calendar">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <span>疗程日历</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="blood">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+        <span>血检复查</span>
+      </button>
+      <button type="button" class="tab-item" data-tab="backup">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <span>同步备份</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Bottom Sheet 1: Day Detail Editor -->
+  <div id="daySheetBackdrop" class="sheet-backdrop" role="dialog" aria-modal="true">
+    <div id="daySheetBody" class="ios-sheet"></div>
+  </div>
+
+  <!-- Bottom Sheet 2: Lab Report Scanner / Live Text Parser -->
+  <div id="labSheetBackdrop" class="sheet-backdrop" role="dialog" aria-modal="true">
+    <div id="labSheetBody" class="ios-sheet"></div>
+  </div>
+
+  <!-- Bottom Sheet 3: Generic Dialog (Skip Reason / Import Preview / Poster Preview) -->
+  <div id="dialogSheetBackdrop" class="sheet-backdrop" role="dialog" aria-modal="true">
+    <div id="dialogSheetBody" class="ios-sheet"></div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
