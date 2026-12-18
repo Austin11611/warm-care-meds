@@ -386,13 +386,38 @@ fun LabReportImportSheet(
                 }
             }
 
-            // Accumulated Drafts List
+            // Accumulated Drafts List with smart auto-verification summary
             if (session.drafts.isNotEmpty()) {
-                Text(
-                    text = "已累计提取 ${session.drafts.size} 项指标（可微调数值、删减或标为不适用）",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.inkPrimary
-                )
+                val activeDrafts = session.drafts.filter { !it.notApplicable }
+                val reviewCount = activeDrafts.count { it.needsReview }
+                val refCount = activeDrafts.count { it.refFromReport }
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (reviewCount == 0) colors.sageSoft.copy(alpha = 0.72f) else colors.bloodSoft.copy(alpha = 0.72f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (reviewCount == 0) {
+                                "已自动核对 ${activeDrafts.size} / ${activeDrafts.size} 项 ✓（直接点底部保存即可）"
+                            } else {
+                                "共 ${activeDrafts.size} 项：${activeDrafts.size - reviewCount} 项已自动核对，仅 $reviewCount 项建议确认"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (reviewCount == 0) colors.sage else colors.blood
+                        )
+                        Text(
+                            text = "已同步提取 $refCount 项本院参考值（可直接在卡片内修改）",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.inkSecondary
+                        )
+                    }
+                }
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     session.drafts.forEachIndexed { idx, item ->
@@ -696,14 +721,18 @@ private fun LabDraftRowCard(
             if (draft.notApplicable) "" else draft.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""
         )
     }
+    var refEditText by remember(draft.metricName, draft.refText) {
+        mutableStateOf(draft.refText.ifBlank { LabReportParser.formatRefRange(draft.refLow, draft.refHigh) })
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (draft.notApplicable) colors.elevated.copy(alpha = 0.55f) else colors.surface,
         border = BorderStroke(
-            1.dp,
-            when {
+            width = if (!draft.notApplicable && draft.needsReview) 1.5.dp else 1.dp,
+            color = when {
                 draft.notApplicable -> colors.border
+                draft.needsReview -> colors.blood.copy(alpha = 0.65f)
                 draft.flag == "H" || draft.flag == "L" -> colors.rose.copy(alpha = 0.45f)
                 else -> colors.border
             }
@@ -731,7 +760,8 @@ private fun LabDraftRowCard(
                         onClick = {
                             val clean = nameText.trim()
                             if (clean.isNotEmpty()) {
-                                onChange(draft.copy(metricName = LabReportParser.canonicalizeMetricName(clean)))
+                                val canon = LabReportParser.canonicalizeMetricName(clean)
+                                onChange(draft.copy(metricName = canon, needsReview = false))
                             }
                             editingName = false
                         }
@@ -758,6 +788,13 @@ private fun LabDraftRowCard(
                                 text = draft.sourceTag,
                                 containerColor = colors.elevated,
                                 contentColor = colors.inkSecondary
+                            )
+                        }
+                        if (!draft.notApplicable && draft.needsReview) {
+                            WarmPillBadge(
+                                text = "请核对",
+                                containerColor = colors.bloodSoft,
+                                contentColor = colors.blood
                             )
                         }
                         if (!draft.notApplicable && (draft.flag == "H" || draft.flag == "L")) {
@@ -793,12 +830,7 @@ private fun LabDraftRowCard(
                         if (!draft.notApplicable && (input.isEmpty() || input.matches(Regex("""^\d{0,5}(\.\d{0,3})?$""")))) {
                             valText = input
                             val parsed = input.toDoubleOrNull()
-                            val newFlag = when {
-                                parsed == null -> ""
-                                draft.refHigh != null && parsed > draft.refHigh -> "H"
-                                draft.refLow != null && parsed < draft.refLow -> "L"
-                                else -> ""
-                            }
+                            val newFlag = LabReportParser.computeFlag(parsed, false, "", draft.refLow, draft.refHigh)
                             onChange(draft.copy(value = parsed, flag = newFlag))
                         }
                     },
@@ -808,14 +840,43 @@ private fun LabDraftRowCard(
                     shape = RoundedCornerShape(12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     label = {
-                        val refStr = if (draft.refLow != null && draft.refHigh != null) {
-                            "参考 ${CareScheduleEngine.formatMetric(draft.refLow)}-${CareScheduleEngine.formatMetric(draft.refHigh)}"
-                        } else {
-                            "数值"
-                        }
-                        Text("${draft.unit.ifBlank { "数值" }} · $refStr", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = "数值${if (draft.unit.isNotBlank()) " (${draft.unit})" else ""}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
                     }
                 )
+
+                if (!draft.notApplicable) {
+                    OutlinedTextField(
+                        value = refEditText,
+                        onValueChange = { input ->
+                            refEditText = input
+                            val parsedRef = LabReportParser.parseReferenceText(input)
+                            val newLow = parsedRef?.low
+                            val newHigh = parsedRef?.high
+                            val newFlag = LabReportParser.computeFlag(draft.value, false, "", newLow, newHigh)
+                            onChange(
+                                draft.copy(
+                                    refLow = newLow,
+                                    refHigh = newHigh,
+                                    refText = input.trim(),
+                                    refFromReport = input.isNotBlank(),
+                                    flag = newFlag
+                                )
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = {
+                            Text(
+                                text = if (draft.refFromReport) "报告参考值" else "默认参考值",
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    )
+                }
 
                 Surface(
                     onClick = {
@@ -824,7 +885,8 @@ private fun LabDraftRowCard(
                             draft.copy(
                                 notApplicable = nextNA,
                                 value = if (nextNA) null else valText.toDoubleOrNull(),
-                                flag = if (nextNA) "" else draft.flag
+                                flag = if (nextNA) "" else draft.flag,
+                                needsReview = if (nextNA) false else draft.needsReview
                             )
                         )
                     },
@@ -834,11 +896,11 @@ private fun LabDraftRowCard(
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     ) {
                         Text(
-                            text = if (draft.notApplicable) "不适用 ✓" else "不适用",
-                            style = MaterialTheme.typography.labelMedium,
+                            text = if (draft.notApplicable) "不适用✓" else "不适用",
+                            style = MaterialTheme.typography.labelSmall,
                             color = if (draft.notApplicable) Color.White else colors.inkPrimary
                         )
                     }

@@ -276,4 +276,134 @@ class CareScheduleAndBackupTest {
         assertEquals(19.8, byName["视黄醇结合蛋白"]!!.value!!, 0.001)
         assertEquals("L", byName["视黄醇结合蛋白"]!!.flag)
     }
+
+    @Test
+    fun realPaperReportFixesDecimalSpacesCjkTyposAndHospitalReferenceRanges() {
+        // Exact OCR artifacts observed in user's uploaded paper hospital blood report screenshots!
+        val paperLines = listOf(
+            "超敏C反应蛋白  0. 86  mg/L  0-10",
+            "白细胞计数  8.39  10^9/L  3.5-9.5",
+            "中性粒细胞分类值  71.3  %  40-75",
+            "单核细胞分类值  10. 9  %  3-10",
+            "单枝细胞绝对值  0. 91  109/L  0. 1-0. 6",          // "单枝" typo + "0. 1-0. 6" spaced range + "109/L" unit
+            "嗜酸性粒细胞分类值  1. 1  %  0. 4-8. 0",           // "1. 1" spaced decimal + "0. 4-8. 0" spaced range
+            "嗜酸性粒细胞绝对值  0. 09  10^9/L  0. 02-0. 52",   // "0. 09" -> MUST be 0.09 (not 9!), ref 0.02-0.52 (not 2-0!)
+            "嗜碱性粒细胞分类值  0. 4  %  0-1",                 // "0. 4" -> MUST be 0.4 (not 4!)
+            "嗜碱性粒细胞绝对值  0. 03  10^9/L  0-0. 06"        // "0. 03" -> MUST be 0.03 (not 3!), ref 0-0.06 (not 0-0!)
+        )
+
+        val parsed = LabReportParser.parseFromLines(paperLines)
+        assertEquals(9, parsed.metrics.size)
+        val byName = parsed.metrics.associateBy { it.metricName }
+
+        // hs-CRP: hospital ref 0-10 (NOT default!), value 0.86 (NOT 86!)
+        val crp = byName["超敏C反应蛋白 (hs-CRP)"]!!
+        assertEquals(0.86, crp.value!!, 0.001)
+        assertEquals(0.0, crp.refLow!!, 0.001)
+        assertEquals(10.0, crp.refHigh!!, 0.001)
+        assertEquals("0-10", crp.refText)
+        assertTrue(crp.refFromReport)
+        assertEquals("", crp.flag)
+        assertFalse(crp.needsReview)
+
+        // Neutrophil 分类值 mapped cleanly to NEUT%
+        val neutPct = byName["中性粒细胞% (NEUT%)"]!!
+        assertEquals(71.3, neutPct.value!!, 0.001)
+        assertEquals("40-75", neutPct.refText)
+        assertTrue(neutPct.refFromReport)
+
+        // Monocyte typo "单枝细胞绝对值" -> canonicalized to 单核细胞绝对值 (MONO#), ref 0.1-0.6 (NOT 1-0!)
+        val monoAbs = byName["单核细胞绝对值 (MONO#)"]!!
+        assertEquals(0.91, monoAbs.value!!, 0.001)
+        assertEquals(0.1, monoAbs.refLow!!, 0.001)
+        assertEquals(0.6, monoAbs.refHigh!!, 0.001)
+        assertEquals("0.1-0.6", monoAbs.refText)
+        assertEquals("H", monoAbs.flag)
+        assertFalse(monoAbs.needsReview)
+
+        // Eosinophil 分类值: 1.1 (NOT 1!), ref 0.4-8.0 (NOT 4-8!)
+        val eosPct = byName["嗜酸性粒细胞% (EOS%)"]!!
+        assertEquals(1.1, eosPct.value!!, 0.001)
+        assertEquals(0.4, eosPct.refLow!!, 0.001)
+        assertEquals(8.0, eosPct.refHigh!!, 0.001)
+        assertEquals("", eosPct.flag)
+
+        // Eosinophil 绝对值: 0.09 (NOT 9!), ref 0.02-0.52 (NOT 2-0!)
+        val eosAbs = byName["嗜酸性粒细胞绝对值 (EOS#)"]!!
+        assertEquals(0.09, eosAbs.value!!, 0.001)
+        assertEquals(0.02, eosAbs.refLow!!, 0.001)
+        assertEquals(0.52, eosAbs.refHigh!!, 0.001)
+        assertEquals("", eosAbs.flag)
+
+        // Basophil 分类值: 0.4 (NOT 4!), ref 0-1
+        val basoPct = byName["嗜碱性粒细胞% (BASO%)"]!!
+        assertEquals(0.4, basoPct.value!!, 0.001)
+        assertEquals(0.0, basoPct.refLow!!, 0.001)
+        assertEquals(1.0, basoPct.refHigh!!, 0.001)
+        assertEquals("", basoPct.flag)
+
+        // Basophil 绝对值: 0.03 (NOT 3!), ref 0-0.06
+        val basoAbs = byName["嗜碱性粒细胞绝对值 (BASO#)"]!!
+        assertEquals(0.03, basoAbs.value!!, 0.001)
+        assertEquals(0.0, basoAbs.refLow!!, 0.001)
+        assertEquals(0.06, basoAbs.refHigh!!, 0.001)
+        assertEquals("", basoAbs.flag)
+    }
+
+    @Test
+    fun dualColumnPaperReportAndColumnarLiveTextAndRefTextBackupAllWork() {
+        // 1. Dual-column A4 paper report row
+        val dualColLines = listOf(
+            "白细胞计数  8.39  10^9/L  3.5-9.5    血小板计数  185  10^9/L  125-350"
+        )
+        val dualParsed = LabReportParser.parseFromLines(dualColLines)
+        assertEquals(2, dualParsed.metrics.size)
+        assertEquals(8.39, dualParsed.metrics.first { it.metricName == CareConstants.METRIC_WBC }.value!!, 0.001)
+        assertEquals(185.0, dualParsed.metrics.first { it.metricName == CareConstants.METRIC_PLT }.value!!, 0.001)
+
+        // 2. Column-by-column iPhone Live Text dump
+        val columnarLines = listOf(
+            "白细胞计数",
+            "中性粒细胞分类值",
+            "血小板计数",
+            "8.39",
+            "71.3",
+            "215",
+            "3.5-9.5",
+            "40-75",
+            "125-350"
+        )
+        val colParsed = LabReportParser.parseFromLines(columnarLines)
+        assertEquals(3, colParsed.metrics.size)
+        assertEquals(71.3, colParsed.metrics.first { it.metricName == "中性粒细胞% (NEUT%)" }.value!!, 0.001)
+        assertEquals("40-75", colParsed.metrics.first { it.metricName == "中性粒细胞% (NEUT%)" }.refText)
+
+        // 3. Inverted reference range is strictly rejected
+        assertEquals(null, LabReportParser.parseReferenceText("1-0"))
+        assertEquals(null, LabReportParser.parseReferenceText("2-0"))
+        val validRef = LabReportParser.parseReferenceText("0. 02 - 0. 52")
+        assertNotNull(validRef)
+        assertEquals(0.02, validRef!!.low!!, 0.001)
+        assertEquals(0.52, validRef.high!!, 0.001)
+
+        // 4. refText & refFromReport survive JSON backup round-trip
+        val cfg = CareConstants.defaultCalibratedConfig()
+        val labs = listOf(
+            LabMetricEntity(
+                dateKey = "2026-12-18",
+                metricName = "超敏C反应蛋白 (hs-CRP)",
+                value = 0.86,
+                unit = "mg/L",
+                refLow = 0.0,
+                refHigh = 10.0,
+                refText = "0-10",
+                refFromReport = true
+            )
+        )
+        val json = BackupJsonCodec.exportToJson(cfg, listOf(DailyCareEntity(dateKey = "2026-12-18", bloodTest = true)), labs)
+        val back = BackupJsonCodec.parseFromRawText(json).getOrThrow()
+        val crpBack = back.labMetrics.first()
+        assertEquals("0-10", crpBack.refText)
+        assertTrue(crpBack.refFromReport)
+    }
 }

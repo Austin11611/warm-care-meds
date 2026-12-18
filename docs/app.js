@@ -41,17 +41,17 @@
   const CORE_METRICS = [METRIC_WBC, METRIC_ANC, METRIC_PLT, METRIC_HGB];
 
   const KNOWN_SPECS = [
-    { name: METRIC_WBC, unit: '×10⁹/L', lo: 3.5, hi: 9.5, aliases: ['白细胞计数', '白细胞总数', '白细胞数目', '白细胞', 'WBC'] },
-    { name: METRIC_ANC, unit: '×10⁹/L', lo: 1.8, hi: 6.3, aliases: ['中性粒细胞绝对值', '中性粒细胞计数', '中性粒绝对值', '中性粒细胞数目', '中性粒细胞数', 'NEUT#', 'NEU#', 'ANC', 'GRAN#'] },
-    { name: '中性粒细胞% (NEUT%)', unit: '%', lo: 40, hi: 75, aliases: ['中性粒细胞百分比', '中性粒细胞比率', '中性粒细胞比值', 'NEUT%', 'NEU%'] },
-    { name: '淋巴细胞绝对值 (LYM#)', unit: '×10⁹/L', lo: 1.1, hi: 3.2, aliases: ['淋巴细胞绝对值', '淋巴细胞计数', '淋巴细胞数目', 'LYMPH#', 'LYM#'] },
-    { name: '淋巴细胞% (LYM%)', unit: '%', lo: 20, hi: 50, aliases: ['淋巴细胞百分比', '淋巴细胞比率', 'LYMPH%', 'LYM%'] },
-    { name: '单核细胞绝对值 (MONO#)', unit: '×10⁹/L', lo: 0.1, hi: 0.6, aliases: ['单核细胞绝对值', '单核细胞计数', '单核细胞数目', 'MONO#', 'MON#'] },
-    { name: '单核细胞% (MONO%)', unit: '%', lo: 3, hi: 10, aliases: ['单核细胞百分比', '单核细胞比率', 'MONO%', 'MON%'] },
-    { name: '嗜酸性粒细胞绝对值 (EOS#)', unit: '×10⁹/L', lo: 0.02, hi: 0.52, aliases: ['嗜酸性粒细胞绝对值', '嗜酸性粒细胞计数', '嗜酸粒细胞绝对值', 'EO#', 'EOS#'] },
-    { name: '嗜酸性粒细胞% (EOS%)', unit: '%', lo: 0.4, hi: 8, aliases: ['嗜酸性粒细胞百分比', '嗜酸性粒细胞比率', 'EO%', 'EOS%'] },
-    { name: '嗜碱性粒细胞绝对值 (BASO#)', unit: '×10⁹/L', lo: 0, hi: 0.06, aliases: ['嗜碱性粒细胞绝对值', '嗜碱性粒细胞计数', 'BASO#', 'BA#'] },
-    { name: '嗜碱性粒细胞% (BASO%)', unit: '%', lo: 0, hi: 1, aliases: ['嗜碱性粒细胞百分比', '嗜碱性粒细胞比率', 'BASO%', 'BA%'] },
+    { name: METRIC_WBC, unit: '×10⁹/L', lo: 3.5, hi: 9.5, aliases: ['白细胞计数', '白细胞总数', '白细胞数目', '白细胞测定', '白细胞', 'WBC'] },
+    { name: METRIC_ANC, unit: '×10⁹/L', lo: 1.8, hi: 6.3, aliases: ['中性粒细胞绝对值', '中性粒细胞计数', '中性粒绝对值', '中性粒细胞数目', '中性粒细胞数', '中性细胞绝对值', '中性绝对值', 'NEUT#', 'NEU#', 'ANC', 'GRAN#'] },
+    { name: '中性粒细胞% (NEUT%)', unit: '%', lo: 40, hi: 75, aliases: ['中性粒细胞百分比', '中性粒细胞分类值', '中性粒细胞比率', '中性粒细胞比值', '中性粒细胞比例', '中性粒细胞占比', '中性粒细胞百分率', '中性粒分类值', '中性细胞比率', 'NEUT%', 'NEU%', 'GR%'] },
+    { name: '淋巴细胞绝对值 (LYM#)', unit: '×10⁹/L', lo: 1.1, hi: 3.2, aliases: ['淋巴细胞绝对值', '淋巴细胞计数', '淋巴细胞数目', '淋巴细胞数', 'LYMPH#', 'LYM#'] },
+    { name: '淋巴细胞% (LYM%)', unit: '%', lo: 20, hi: 50, aliases: ['淋巴细胞百分比', '淋巴细胞分类值', '淋巴细胞比率', '淋巴细胞比值', '淋巴细胞比例', '淋巴细胞占比', '淋巴细胞百分率', 'LYMPH%', 'LYM%'] },
+    { name: '单核细胞绝对值 (MONO#)', unit: '×10⁹/L', lo: 0.1, hi: 0.6, aliases: ['单核细胞绝对值', '单核细胞计数', '单核细胞数目', '单核细胞数', 'MONO#', 'MON#'] },
+    { name: '单核细胞% (MONO%)', unit: '%', lo: 3, hi: 10, aliases: ['单核细胞百分比', '单核细胞分类值', '单核细胞比率', '单核细胞比值', '单核细胞比例', '单核细胞占比', '单核细胞百分率', 'MONO%', 'MON%'] },
+    { name: '嗜酸性粒细胞绝对值 (EOS#)', unit: '×10⁹/L', lo: 0.02, hi: 0.52, aliases: ['嗜酸性粒细胞绝对值', '嗜酸性粒细胞计数', '嗜酸粒细胞绝对值', '嗜酸性粒细胞数目', '嗜酸细胞绝对值', 'EO#', 'EOS#'] },
+    { name: '嗜酸性粒细胞% (EOS%)', unit: '%', lo: 0.4, hi: 8, aliases: ['嗜酸性粒细胞百分比', '嗜酸性粒细胞分类值', '嗜酸性粒细胞比率', '嗜酸性粒细胞比值', '嗜酸粒细胞百分比', '嗜酸粒细胞分类值', '嗜酸细胞比率', 'EO%', 'EOS%'] },
+    { name: '嗜碱性粒细胞绝对值 (BASO#)', unit: '×10⁹/L', lo: 0, hi: 0.06, aliases: ['嗜碱性粒细胞绝对值', '嗜碱性粒细胞计数', '嗜碱粒细胞绝对值', '嗜碱性粒细胞数目', '嗜碱细胞绝对值', 'BASO#', 'BA#'] },
+    { name: '嗜碱性粒细胞% (BASO%)', unit: '%', lo: 0, hi: 1, aliases: ['嗜碱性粒细胞百分比', '嗜碱性粒细胞分类值', '嗜碱性粒细胞比率', '嗜碱性粒细胞比值', '嗜碱粒细胞百分比', '嗜碱粒细胞分类值', '嗜碱细胞比率', 'BASO%', 'BA%'] },
     { name: '平均血红蛋白浓度 (MCHC)', unit: 'g/L', lo: 316, hi: 354, aliases: ['平均血红蛋白浓度', '平均红细胞血红蛋白浓度', '红细胞平均血红蛋白浓度', 'MCHC'] },
     { name: '平均血红蛋白量 (MCH)', unit: 'pg', lo: 27, hi: 34, aliases: ['平均血红蛋白含量', '平均血红蛋白量', '平均红细胞血红蛋白含量', 'MCH'] },
     { name: '平均红细胞体积 (MCV)', unit: 'fL', lo: 82, hi: 100, aliases: ['平均红细胞体积', '红细胞平均体积', 'MCV'] },
@@ -65,7 +65,7 @@
     { name: '血小板压积 (血小板比容)', unit: '%', lo: 0.11, hi: 0.28, aliases: ['血小板压积', '血小板比容', '血小板比积'] },
     { name: '大血小板比率 (P-LCR)', unit: '%', lo: 13, hi: 43, aliases: ['大型血小板比率', '大血小板比率', 'P-LCR', 'PLCR'] },
     { name: METRIC_PLT, unit: '×10⁹/L', lo: 125, hi: 350, aliases: ['血小板计数', '血小板总数', '血小板数目', '血小板', 'PLT'] },
-    { name: '超敏C反应蛋白 (hs-CRP)', unit: 'mg/L', lo: 0, hi: 3, aliases: ['超敏C反应蛋白', '超敏CRP', 'hs-CRP', 'HS-CRP'] },
+    { name: '超敏C反应蛋白 (hs-CRP)', unit: 'mg/L', lo: 0, hi: 10, aliases: ['超敏C反应蛋白', '超敏CRP', '全程C反应蛋白', 'hs-CRP', 'HS-CRP', 'hsCRP'] },
     { name: 'C反应蛋白 (CRP)', unit: 'mg/L', lo: 0, hi: 10, aliases: ['C反应蛋白', 'C-反应蛋白', 'CRP'] },
     { name: '降钙素原 (PCT)', unit: 'ng/mL', lo: 0, hi: 0.05, aliases: ['降钙素原', 'PCT'] },
     { name: 'D-二聚体 (D-Dimer)', unit: 'mg/L', lo: 0, hi: 0.5, aliases: ['D-二聚体', 'D二聚体', 'D-Dimer'] },
@@ -178,7 +178,7 @@
   function createDefaultState() {
     return {
       version: 5,
-      appSource: 'WarmCareMeds-iOS-PWA-v1.1',
+      appSource: 'WarmCareMeds-iOS-PWA-v1.3',
       dataRevision: '2026-11-27-v5-offline-fast',
       updatedAt: Date.now(),
       cycle1Start: '2026-11-25',
@@ -227,6 +227,8 @@
         unit: String(m.unit || ''),
         refLow: m.refLow !== null && m.refLow !== undefined && !Number.isNaN(Number(m.refLow)) ? Number(m.refLow) : null,
         refHigh: m.refHigh !== null && m.refHigh !== undefined && !Number.isNaN(Number(m.refHigh)) ? Number(m.refHigh) : null,
+        refText: String(m.refText || ''),
+        refFromReport: Boolean(m.refFromReport),
         flag: String(m.flag || '')
       });
     });
@@ -273,7 +275,7 @@
     }
     const out = {
       version: 5,
-      appSource: 'WarmCareMeds-iOS-PWA-v1.1',
+      appSource: 'WarmCareMeds-iOS-PWA-v1.3',
       dataRevision: '2026-11-27-v5-offline-fast',
       updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
       cycle1Start: isValidDateKey(raw.cycle1Start) ? raw.cycle1Start : base.cycle1Start,
@@ -532,51 +534,253 @@
 
   function normalizeUnit(u) {
     const t = String(u || '').trim();
-    if (/^x?10\^9\/L$/i.test(t)) return '×10⁹/L';
-    if (/^x?10\^12\/L$/i.test(t)) return '×10¹²/L';
-    if (/^umol\/L$/i.test(t)) return 'μmol/L';
-    if (/^ug\/L$/i.test(t)) return 'μg/L';
+    if (/^(?:×|\*|x)?\s*10\s*[\^°⁹]?\s*9\s*\/\s*[Ll1]$/i.test(t)) return '×10⁹/L';
+    if (/^(?:×|\*|x)?\s*10\s*[\^°¹²]?\s*12\s*\/\s*[Ll1]$/i.test(t)) return '×10¹²/L';
+    if (/^umol\/[l1]$/i.test(t)) return 'μmol/L';
+    if (/^ug\/[l1]$/i.test(t)) return 'μg/L';
+    if (/^mg\/[l1]$/i.test(t)) return 'mg/L';
+    if (/^g\/[l1]$/i.test(t)) return 'g/L';
+    if (/^mmol\/[l1]$/i.test(t)) return 'mmol/L';
+    if (/^ng\/m[l1]$/i.test(t)) return 'ng/mL';
+    if (/^pg\/m[l1]$/i.test(t)) return 'pg/mL';
+    if (/^u\/[l1]$/i.test(t)) return 'U/L';
     return t;
+  }
+
+  function formatRefRange(lo, hi) {
+    if (lo !== null && lo !== undefined && hi !== null && hi !== undefined && Number(lo) <= Number(hi)) {
+      return `${fmtMetric(lo)}-${fmtMetric(hi)}`;
+    }
+    if (hi !== null && hi !== undefined) return `<${fmtMetric(hi)}`;
+    if (lo !== null && lo !== undefined) return `>${fmtMetric(lo)}`;
+    return '';
+  }
+
+  function normalizeOcrText(raw) {
+    let s = String(raw || '')
+      .replace(/　/g, ' ')
+      .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0))
+      .replace(/[．。·•]/g, '.')
+      .replace(/[－–—―~～]/g, '-')
+      .replace(/％/g, '%')
+      .replace(/[＜≤]/g, '<')
+      .replace(/[＞≥]/g, '>')
+      .replace(/／/g, '/')
+      .replace(/：/g, ':')
+      .replace(/（/g, '(')
+      .replace(/）/g, ')');
+
+    s = s.replace(/(\d)\s*,\s*(\d)/g, '$1.$2');
+    // Fix broken OCR decimal spacing: "0. 4" -> "0.4", "0. 09" -> "0.09", "0. 1-0. 6" -> "0.1-0.6"
+    for (let k = 0; k < 3; k++) {
+      s = s.replace(/(?<![\d.])(\d{1,4})\s*\.\s+(\d{1,3})/g, '$1.$2');
+      s = s.replace(/(?<![\d.])(\d{1,4})\s+\.\s*(\d{1,3})/g, '$1.$2');
+    }
+    s = s.replace(/(\d+(?:\.\d+)?)\s*-+\s*(\d+(?:\.\d+)?)/g, '$1-$2');
+    s = s.replace(/(?:×|\*|x)?\s*10\s*[\^°⁹]?\s*9\s*\/\s*[Ll1]/gi, ' ×10⁹/L ');
+    s = s.replace(/(?:×|\*|x)?\s*10\s*[\^°¹²]?\s*12\s*\/\s*[Ll1]/gi, ' ×10¹²/L ');
+    s = s.replace(/(?<![A-Za-z])(m?g|u?g|μg|U|IU|umol|μmol|mmol|f)\s*\/\s*[l1](?![A-Za-z])/g, '$1/L');
+    s = s.replace(/(?<![A-Za-z])([np]g)\s*\/\s*m[l1](?![A-Za-z])/gi, '$1/mL');
+    s = s.replace(/(\d+(?:\.\d+)?)\s+%/g, '$1%');
+    return s.replace(/[ \t]{2,}/g, '  ').trim();
+  }
+
+  function normalizeOcrMedicalText(raw) {
+    let s = normalizeOcrText(raw);
+    const pairs = [
+      ['单枝细胞', '单核细胞'], ['单核细跑', '单核细胞'], ['单核细抱', '单核细胞'], ['单核细脃', '单核细胞'],
+      ['嗜酸性拉细胞', '嗜酸性粒细胞'], ['嗜酸性粒细跑', '嗜酸性粒细胞'], ['嗜酸姓粒细胞', '嗜酸性粒细胞'], ['嗜酸性粒细抱', '嗜酸性粒细胞'],
+      ['嗜碱性拉细胞', '嗜碱性粒细胞'], ['嗜碱性粒细跑', '嗜碱性粒细胞'], ['嗜碱姓粒细胞', '嗜碱性粒细胞'], ['嗜碱性粒细抱', '嗜碱性粒细胞'],
+      ['中性拉细胞', '中性粒细胞'], ['中性粒细跑', '中性粒细胞'], ['中牲粒细胞', '中性粒细胞'], ['中性粒细抱', '中性粒细胞'],
+      ['沐巴细胞', '淋巴细胞'], ['淋巴细跑', '淋巴细胞'], ['淋巴细抱', '淋巴细胞'],
+      ['白细跑', '白细胞'], ['白细抱', '白细胞'], ['红细跑', '红细胞'], ['红细抱', '红细胞'],
+      ['血红蛋自', '血红蛋白'], ['血小扳', '血小板'], ['分类位', '分类值'], ['绝対值', '绝对值'], ['绝对位', '绝对值'], ['绝对计数', '绝对值']
+    ];
+    for (const [bad, good] of pairs) {
+      if (s.includes(bad)) s = s.split(bad).join(good);
+    }
+    return s;
+  }
+
+  function parseReferenceText(raw) {
+    const s = normalizeOcrText(raw).trim();
+    if (!s) return null;
+    const rm = /(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/.exec(s);
+    if (rm) {
+      const lo = Number(rm[1]), hi = Number(rm[2]);
+      if (!Number.isNaN(lo) && !Number.isNaN(hi) && lo <= hi) {
+        return { low: lo, high: hi, text: (s.includes('男') || s.includes('女')) ? s : `${rm[1]}-${rm[2]}` };
+      }
+      return null;
+    }
+    const um = /<\s*(\d+(?:\.\d+)?)/.exec(s);
+    if (um) {
+      const hi = Number(um[1]);
+      if (!Number.isNaN(hi) && hi > 0) return { low: 0, high: hi, text: `<${um[1]}` };
+    }
+    const lm = />\s*(\d+(?:\.\d+)?)/.exec(s);
+    if (lm) {
+      const lo = Number(lm[1]);
+      if (!Number.isNaN(lo) && lo >= 0) return { low: lo, high: null, text: `>${lm[1]}` };
+    }
+    return null;
+  }
+
+  function computeLabFlag(value, notApplicable, hintFlag, refLow, refHigh) {
+    if (notApplicable || value === null || value === undefined || Number.isNaN(Number(value))) return '';
+    const v = Number(value);
+    if (refLow !== null && refHigh !== null && refLow <= refHigh) {
+      if (v < refLow) return 'L';
+      if (v > refHigh) return 'H';
+      return '';
+    }
+    if (refHigh !== null && v > refHigh) return 'H';
+    if (refLow !== null && v < refLow) return 'L';
+    if (String(hintFlag || '').toUpperCase() === 'H' || String(hintFlag || '').includes('↑')) return 'H';
+    if (String(hintFlag || '').toUpperCase() === 'L' || String(hintFlag || '').includes('↓')) return 'L';
+    return '';
+  }
+
+  function evaluateNeedsReview(metricName, value, unit, refLow, refHigh, refFromReport) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return true;
+    if (!matchKnownSpec(metricName)) return true;
+    if (refLow !== null && refHigh !== null && refLow > refHigh) return true;
+    if (unit === '%' && value > 100) return true;
+    if (!refFromReport && refLow === null && refHigh === null) return true;
+    return false;
   }
 
   function stripRefClauses(input) {
     let text = String(input || '');
-    let refLow = null, refHigh = null;
-    const rangeRe = /(\d+(?:\.\d+)?)\s*[-~～—–]\s*(\d+(?:\.\d+)?)/;
-    const upperRe = /[<＜≤]\s*(\d+(?:\.\d+)?)/;
-    const lowerRe = /[>＞≥]\s*(\d+(?:\.\d+)?)/;
-    const labeledRe = /(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:(?:(?:男|女|成人|儿童)\s*[:：]?\s*)?(?:\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?|[<＜≤>＞≥]\s*\d+(?:\.\d+)?)\s*[,，;；/]*\s*)+/g;
+    let parsedRef = null;
+    const labeledRe = /(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*:?\s*(?:(?:(?:男|女|成人|儿童)\s*:?\s*)?(?:\d+(?:\.\d+)?-\d+(?:\.\d+)?|[<>]\s*\d+(?:\.\d+)?)\s*[,，;；/]*\s*)+/g;
 
     const matches = text.match(labeledRe) || [];
     for (const seg of matches) {
-      if (refLow === null && refHigh === null) {
-        const rm = rangeRe.exec(seg);
-        if (rm) { refLow = Number(rm[1]); refHigh = Number(rm[2]); }
-        else {
-          const um = upperRe.exec(seg);
-          if (um) { refLow = 0; refHigh = Number(um[1]); }
-          else { const lm = lowerRe.exec(seg); if (lm) refLow = Number(lm[1]); }
+      if (!parsedRef) parsedRef = parseReferenceText(seg);
+    }
+    text = text.replace(labeledRe, ' ');
+    text = text.replace(/(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*:?\s*(?:阴性|阳性|正常)?/g, ' ');
+
+    const rangeAllRe = /(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/g;
+    if (!parsedRef) {
+      let rm;
+      while ((rm = rangeAllRe.exec(text)) !== null) {
+        const lo = Number(rm[1]), hi = Number(rm[2]);
+        if (!Number.isNaN(lo) && !Number.isNaN(hi) && lo <= hi) {
+          parsedRef = { low: lo, high: hi, text: `${rm[1]}-${rm[2]}` };
+          break;
         }
       }
     }
-    text = text.replace(labeledRe, ' ');
-    text = text.replace(/(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准)\s*[:：]?\s*(?:阴性|阳性|正常)?/g, ' ');
-    if (refLow === null && refHigh === null) {
-      const rm = rangeRe.exec(text);
-      if (rm) { refLow = Number(rm[1]); refHigh = Number(rm[2]); }
-      else {
-        const um = upperRe.exec(text);
-        if (um) { refLow = 0; refHigh = Number(um[1]); }
-        else { const lm = lowerRe.exec(text); if (lm) refLow = Number(lm[1]); }
+    if (!parsedRef) {
+      const um = /<\s*(\d+(?:\.\d+)?)/.exec(text);
+      if (um && Number(um[1]) > 0) parsedRef = { low: 0, high: Number(um[1]), text: `<${um[1]}` };
+    }
+    if (!parsedRef) {
+      const lm = />\s*(\d+(?:\.\d+)?)/.exec(text);
+      if (lm && Number(lm[1]) >= 0) parsedRef = { low: Number(lm[1]), high: null, text: `>${lm[1]}` };
+    }
+
+    text = text.replace(/(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/g, ' ');
+    text = text.replace(/[<>]\s*(\d+(?:\.\d+)?)/g, ' ');
+    return { text: text.replace(/\s+/g, ' ').trim(), parsedRef };
+  }
+
+  function splitDualColumnRow(line) {
+    const rangeRe = /(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)/g;
+    const ranges = [];
+    let m;
+    while ((m = rangeRe.exec(line)) !== null) ranges.push({ start: m.index, end: m.index + m[0].length });
+    if (ranges.length < 2 || (line.includes('男') && line.includes('女'))) return [line];
+
+    const splitPts = [];
+    for (let i = 0; i < ranges.length - 1; i++) {
+      const afterFirst = ranges[i].end;
+      const beforeSecond = ranges[i + 1].start;
+      if (beforeSecond <= afterFirst) continue;
+      const mid = line.slice(afterFirst, beforeSecond);
+      const nextName = /\s+(?:\d{1,2}[.、\s]+)?([\u4e00-\u9fa5]{2,})/.exec(mid);
+      if (nextName && !mid.slice(nextName.index).trim().startsWith('参考')) {
+        splitPts.push(afterFirst + nextName.index);
       }
     }
-    text = text.replace(/(\d+(?:\.\d+)?)\s*[-~～—–]\s*(\d+(?:\.\d+)?)/g, ' ');
-    text = text.replace(/[<＜≤>＞≥]\s*(\d+(?:\.\d+)?)/g, ' ');
-    return { text: text.replace(/\s+/g, ' ').trim(), refLow, refHigh };
+    if (!splitPts.length) return [line];
+    const parts = [];
+    let prev = 0;
+    for (const sp of splitPts) { parts.push(line.slice(prev, sp).trim()); prev = sp; }
+    parts.push(line.slice(prev).trim());
+    return parts.filter(Boolean);
+  }
+
+  function tryZipColumnarLines(lines, isHeader, isRefStart) {
+    const unitOnlyRe = /^(?:×10[⁹¹²0-9]+\/L|g\/L|mg\/L|ug\/L|μg\/L|ng\/mL|pg\/mL|U\/L|U\/mL|IU\/L|μmol\/L|mmol\/L|mL\/min|fL|pg|%|s|秒)$/i;
+    const bareColHeaderRe = /^(?:序号|代号|英文|缩写|项目|项目名称|检验项目|化验项目|指标|指标名称|结果|测定结果|检测结果|检验结果|数值|单位|参考值|参考范围|参考区间|正常参考值|正常值|正常范围|提示|标志|状态|异常)[:：]?$/;
+    const content = lines.filter((l) => !isHeader(l) && !bareColHeaderRe.test(l.replace(/\s+/g, '')));
+    if (content.length < 6) return lines;
+
+    const names = [], vals = [], refs = [], units = [];
+    let stage = 0;
+    for (const l of content) {
+      const stripped = l.replace(/(CYFRA\s*21-?1|CA\s*-?\s*\d{2,3}(?:-\d)?|IL-?\d+|B\d{1,2})/gi, '');
+      const isPureName = !isRefStart(l) && ((matchKnownSpec(l) && !/\d/.test(stripped)) || (l.length >= 2 && l.length <= 18 && (l.match(/[\u4e00-\u9fa5]/g) || []).length >= 2 && !/\d/.test(l)));
+      const isPureVal = /^\d{1,5}(?:\.\d{1,3})?\s*[↑↓HhLl*]?$/.test(l);
+      const isPureRef = /^\d+(?:\.\d+)?-\d+(?:\.\d+)?$/.test(l) || /^[<>]\s*\d+(?:\.\d+)?$/.test(l) || (isRefStart(l) && /\d/.test(l));
+      const isPureUnit = unitOnlyRe.test(l);
+      if (stage === 0 && isPureName) names.push(l);
+      else if ((stage === 0 || stage === 1) && isPureVal && names.length >= 3) { stage = 1; vals.push(l); }
+      else if ((stage === 1 || stage === 2) && isPureRef && vals.length === names.length) { stage = 2; refs.push(l); }
+      else if ((stage === 1 || stage === 2) && isPureUnit && vals.length === names.length) { stage = 2; units.push(l); }
+      else return lines;
+    }
+    if (names.length < 3 || names.length !== vals.length) return lines;
+    return names.map((n, i) => `${n}  ${vals[i]}${units.length === names.length ? '  ' + units[i] : ''}${refs.length === names.length ? '  参考值:' + refs[i] : ''}`);
+  }
+
+  function parseLabFromSpatialBoxes(boxes) {
+    if (!boxes || !boxes.length) return { detectedDate: null, metrics: [], rawText: '' };
+    const heights = boxes.map((b) => Math.max(1, b.bottom - b.top)).sort((a, b) => a - b);
+    const medianH = Math.max(10, heights[Math.floor(heights.length / 2)]);
+    const sorted = [...boxes].sort((a, b) => ((a.top + a.bottom) / 2) - ((b.top + b.bottom) / 2));
+
+    const rows = [];
+    for (const b of sorted) {
+      const cy = (b.top + b.bottom) / 2;
+      const match = rows.length ? rows[rows.length - 1] : null;
+      if (match) {
+        const rTop = match.reduce((s, x) => s + x.top, 0) / match.length;
+        const rBot = match.reduce((s, x) => s + x.bottom, 0) / match.length;
+        const overlap = Math.min(rBot, b.bottom) - Math.max(rTop, b.top);
+        const minH = Math.max(1, Math.min(rBot - rTop, b.bottom - b.top));
+        if (overlap / minH >= 0.38 || Math.abs(cy - (rTop + rBot) / 2) <= medianH * 0.52) {
+          match.push(b);
+          continue;
+        }
+      }
+      rows.push([b]);
+    }
+
+    const lines = rows.map((row) => {
+      const ord = row.sort((a, b) => a.left - b.left);
+      let s = '';
+      for (let i = 0; i < ord.length; i++) {
+        const cur = String(ord[i].text || '').trim();
+        if (!cur) continue;
+        if (i > 0) {
+          const prev = String(ord[i - 1].text || '').trim();
+          const gap = ord[i].left - ord[i - 1].right;
+          const glue = gap <= medianH * 0.5 && (/[.。·\-~<>]$/.test(prev) || /^[.\-%/]/.test(cur));
+          s += glue ? '' : '  ';
+        }
+        s += cur;
+      }
+      return s;
+    });
+    return parseLabReportText(lines.join('\n'));
   }
 
   function parseLabReportText(rawText) {
-    const rawLines = String(rawText || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const rawLines = String(rawText || '').split(/\r?\n/).map((l) => normalizeOcrMedicalText(l)).filter(Boolean);
     const dateRe = /(202[4-9])\s*[-/.年]\s*(\d{1,2})\s*[-/.月]\s*(\d{1,2})/;
     let detectedDate = null;
     const pri = rawLines.filter((l) => /采样|报告|检验|送检|日期/.test(l)).concat(rawLines);
@@ -586,8 +790,8 @@
     }
 
     const isHeader = (l) => HEADER_NOISE.some((k) => l.includes(k)) || dateRe.test(l);
-    const isRefStart = (l) => /^\s*(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准|参考)\s*[:：]?/.test(l) ||
-      /^\s*(?:男|女|成人|儿童)?\s*[:：]?\s*\d+(?:\.\d+)?\s*[-~～—–]\s*\d+(?:\.\d+)?/.test(l);
+    const isRefStart = (l) => /^\s*(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围|参考标准|参考)\s*:?/.test(l) ||
+      /^\s*(?:男|女|成人|儿童)?\s*:?\s*\d+(?:\.\d+)?-\d+(?:\.\d+)?/.test(l);
     const hasRefWord = (l) => /(?:参考值|参考范围|参考区间|正常参考值|正常值|正常范围)/.test(l);
     const looksMissingVal = (l) => {
       if (isHeader(l) || isRefStart(l)) return false;
@@ -599,23 +803,26 @@
     };
     const looksValCont = (l) => !isHeader(l) && !isRefStart(l) && /^\s*(?:[A-Za-z][A-Za-z0-9#%/-]{0,10}\s+)?\d{1,5}(?:\.\d{1,3})?/.test(l);
 
-    // Stitch mobile 2-line / 3-line hospital cards (fixes "参考值" becoming fake metric name!)
-    const lines = [];
-    for (const l of rawLines) {
+    const uncolumned = tryZipColumnarLines(rawLines, isHeader, isRefStart);
+
+    // Stitch mobile 2-line / 3-line hospital cards
+    const stitched = [];
+    for (const l of uncolumned) {
       if (isRefStart(l)) {
-        if (lines.length && !isHeader(lines[lines.length - 1]) && !hasRefWord(lines[lines.length - 1])) {
-          lines[lines.length - 1] = `${lines[lines.length - 1]}  ${l}`;
+        if (stitched.length && !isHeader(stitched[stitched.length - 1]) && !hasRefWord(stitched[stitched.length - 1])) {
+          stitched[stitched.length - 1] = `${stitched[stitched.length - 1]}  ${l}`;
         }
         continue;
       }
-      if (lines.length && looksMissingVal(lines[lines.length - 1]) && looksValCont(l)) {
-        lines[lines.length - 1] = `${lines[lines.length - 1]}  ${l}`;
+      if (stitched.length && looksMissingVal(stitched[stitched.length - 1]) && looksValCont(l)) {
+        stitched[stitched.length - 1] = `${stitched[stitched.length - 1]}  ${l}`;
         continue;
       }
-      lines.push(l);
+      stitched.push(l);
     }
 
-    const unitRe = /(10\^[0-9]+\/L|×10[⁹¹²0-9]+\/L|x10\^?[0-9]+\/L|g\/L|mg\/L|ug\/L|μg\/L|ng\/mL|pg\/mL|U\/L|U\/mL|IU\/L|umol\/L|μmol\/L|mmol\/L|mL\/min|fL|pg|%|s|秒)/i;
+    const lines = stitched.flatMap(splitDualColumnRow);
+    const unitRe = /(?:×|\*|x)?\s*10\s*[\^°⁹]?\s*9\s*\/\s*[Ll1]|(?:×|\*|x)?\s*10\s*[\^°¹²]?\s*12\s*\/\s*[Ll1]|×10[⁹¹²0-9]+\/L|g\/[Ll1]|mg\/[Ll1]|ug\/[Ll1]|μg\/[Ll1]|ng\/m[Ll1]|pg\/m[Ll1]|U\/[Ll1]|U\/m[Ll1]|IU\/[Ll1]|umol\/[Ll1]|μmol\/[Ll1]|mmol\/[Ll1]|m[Ll1]\/min|f[Ll1]|pg|%|s|秒/i;
     const seen = new Set();
     const metrics = [];
 
@@ -624,7 +831,7 @@
       const line = rawLine.replace(/^\d{1,2}\s*[.、)\s]\s*(?=[\u4e00-\u9fa5A-Za-z])/, '');
       const unitM = unitRe.exec(line);
       const unitRaw = unitM ? unitM[0] : '';
-      const { text: withoutRef, refLow, refHigh } = stripRefClauses(line);
+      const { text: withoutRef, parsedRef } = stripRefClauses(line);
       if (!withoutRef) continue;
       const forVal = withoutRef.replace(new RegExp(unitRe.source, 'gi'), ' ').replace(/\s+/g, ' ').trim();
 
@@ -642,43 +849,143 @@
       const chosen = cands.find((c) => {
         const v = Number(c[1]);
         const prev = c.index > 0 ? cleaned[c.index - 1] : ' ';
-        return v < 50000 && c.index > 0 && /[\s:：|\t)）]/.test(prev);
+        return v < 50000 && c.index > 0 && /[\s:|\t)\]]/.test(prev);
       }) || cands.find((c) => Number(c[1]) < 50000 && c.index > 0);
       if (!chosen) continue;
 
       const value = Number(chosen[1]);
       const sym = chosen[2] || '';
-      let metricName, unit, lo, hi;
+      const refFromReport = parsedRef !== null;
+      let metricName, unit, lo, hi, refText;
       if (known) {
         metricName = known.name;
         unit = normalizeUnit(unitRaw || known.unit);
-        lo = refLow !== null ? refLow : known.lo;
-        hi = refHigh !== null ? refHigh : known.hi;
+        lo = parsedRef ? parsedRef.low : known.lo;
+        hi = parsedRef ? parsedRef.high : known.hi;
+        refText = parsedRef ? parsedRef.text : formatRefRange(known.lo, known.hi);
       } else {
-        const left = forVal.slice(0, Math.min(chosen.index, forVal.length)).replace(/[：:|\[\]*↑↓]+$/, '').trim().replace(/\s+/g, ' ');
-        const compactLeft = left.replace(/[\s：:（）()\-]/g, '');
+        const left = forVal.slice(0, Math.min(chosen.index, forVal.length)).replace(/[:|\[\]*↑↓]+$/, '').trim().replace(/\s+/g, ' ');
+        const compactLeft = left.replace(/[\s:（）()\-]/g, '');
         if (!compactLeft || FORBIDDEN_NAME_PREFIXES.some((p) => compactLeft === p || compactLeft.startsWith(p))) continue;
         const hasCN = (left.match(/[\u4e00-\u9fa5]/g) || []).length >= 2;
         const hasEN = (left.match(/[A-Za-z]/g) || []).length >= 2;
         if ((!hasCN && !hasEN) || left.length > 26) continue;
-        if (!unitRaw && refLow === null && refHigh === null) continue;
+        if (!unitRaw && !parsedRef) continue;
         metricName = left;
         unit = normalizeUnit(unitRaw);
-        lo = refLow;
-        hi = refHigh;
+        lo = parsedRef ? parsedRef.low : null;
+        hi = parsedRef ? parsedRef.high : null;
+        refText = parsedRef ? parsedRef.text : '';
       }
 
       if (seen.has(metricName)) continue;
       seen.add(metricName);
-      let flag = '';
-      if (sym.includes('↑') || sym.toUpperCase() === 'H' || withoutRef.includes('↑')) flag = 'H';
-      else if (sym.includes('↓') || sym.toUpperCase() === 'L' || withoutRef.includes('↓')) flag = 'L';
-      else if (hi !== null && value > hi) flag = 'H';
-      else if (lo !== null && value < lo) flag = 'L';
+      const hintFlag = sym.includes('↑') || sym.toUpperCase() === 'H' || withoutRef.includes('↑') ? 'H'
+        : (sym.includes('↓') || sym.toUpperCase() === 'L' || withoutRef.includes('↓') ? 'L' : '');
+      const flag = computeLabFlag(value, false, hintFlag, lo, hi);
+      const needsReview = evaluateNeedsReview(metricName, value, unit, lo, hi, refFromReport);
 
-      metrics.push({ metricName, value, notApplicable: false, unit, refLow: lo, refHigh: hi, flag });
+      metrics.push({ metricName, value, notApplicable: false, unit, refLow: lo, refHigh: hi, refText, refFromReport, flag, needsReview });
     }
-    return { detectedDate, metrics, rawText };
+    return { detectedDate, metrics, rawText: rawLines.join('\n') };
+  }
+
+  /**
+   * 纸质化验单图片预处理（消除手机拍照阴影/泛黄/低对比度），显著提升 iPhone 端 Tesseract 识图率
+   */
+  async function preprocessReportImageForOcr(file) {
+    let bitmap = null;
+    try {
+      if (typeof createImageBitmap === 'function') {
+        bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+      }
+    } catch (_) {}
+    let srcW, srcH, drawSource;
+    if (bitmap) {
+      srcW = bitmap.width; srcH = bitmap.height; drawSource = bitmap;
+    } else {
+      const url = URL.createObjectURL(file);
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      URL.revokeObjectURL(url);
+      srcW = img.naturalWidth || img.width; srcH = img.naturalHeight || img.height; drawSource = img;
+    }
+
+    const maxSide = 1900;
+    const scale = Math.min(1, maxSide / Math.max(srcW, srcH));
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(drawSource, 0, 0, w, h);
+    if (bitmap && bitmap.close) bitmap.close();
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+    const lumas = new Float32Array(w * h);
+    let lumaSum = 0;
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+      const l = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+      lumas[p] = l;
+      lumaSum += l;
+    }
+    const meanLuma = lumaSum / Math.max(1, lumas.length);
+
+    if (meanLuma < 115) {
+      // Dark-mode screenshot: invert to crisp dark text on white paper for Tesseract
+      for (let p = 0; p < lumas.length; p++) {
+        const c = Math.max(0, Math.min(255, Math.round(255 - lumas[p])));
+        const idx = p * 4;
+        data[idx] = c; data[idx + 1] = c; data[idx + 2] = c; data[idx + 3] = 255;
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return canvas;
+    }
+
+    // Build coarse illumination map (24x24 grid) to flatten shadows across paper sheet
+    const grid = 24;
+    const cellW = Math.max(1, Math.ceil(w / grid));
+    const cellH = Math.max(1, Math.ceil(h / grid));
+    const bgGrid = new Float32Array(grid * grid);
+    for (let gy = 0; gy < grid; gy++) {
+      for (let gx = 0; gx < grid; gx++) {
+        let maxSamples = [];
+        const y0 = gy * cellH, y1 = Math.min(h, y0 + cellH);
+        const x0 = gx * cellW, x1 = Math.min(w, x0 + cellW);
+        const step = Math.max(1, Math.floor(Math.min(cellW, cellH) / 6));
+        for (let y = y0; y < y1; y += step) {
+          for (let x = x0; x < x1; x += step) {
+            maxSamples.push(lumas[y * w + x]);
+          }
+        }
+        maxSamples.sort((a, b) => a - b);
+        // 85th percentile approximates local white paper background even over dark text
+        const bgVal = maxSamples.length ? maxSamples[Math.floor(maxSamples.length * 0.85)] : 220;
+        bgGrid[gy * grid + gx] = Math.max(90, bgVal);
+      }
+    }
+
+    for (let y = 0; y < h; y++) {
+      const gy = Math.min(grid - 1, Math.floor(y / cellH));
+      for (let x = 0; x < w; x++) {
+        const gx = Math.min(grid - 1, Math.floor(x / cellW));
+        const p = y * w + x;
+        const norm = (lumas[p] / bgGrid[gy * grid + gx]) * 242;
+        // Soft contrast curve keeping thin decimal dots intact (avoid aggressive binary clipping!)
+        const v = norm < 155 ? Math.max(0, (norm - 40) * 1.15) : norm > 218 ? 255 : norm;
+        const c = Math.max(0, Math.min(255, Math.round(v)));
+        const idx = p * 4;
+        data[idx] = c; data[idx + 1] = c; data[idx + 2] = c; data[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
   }
 
   /**
@@ -704,13 +1011,14 @@
         const value = preferNew ? item.value : prev.value;
         const notApplicable = preferNew ? false : prev.notApplicable;
         const unit = prev.unit || item.unit || '';
-        const refLow = prev.refLow !== null ? prev.refLow : item.refLow;
-        const refHigh = prev.refHigh !== null ? prev.refHigh : item.refHigh;
-        let flag = '';
-        if (!notApplicable && value !== null) {
-          flag = (preferNew && item.flag) || prev.flag || (refHigh !== null && value > refHigh ? 'H' : refLow !== null && value < refLow ? 'L' : '');
-        }
-        result[idx] = { ...prev, value, notApplicable, unit, refLow, refHigh, flag };
+        const preferRef = (!prev.refFromReport && item.refFromReport) || (!prev.refText && item.refText);
+        const refLow = preferRef ? item.refLow : (prev.refLow !== null ? prev.refLow : item.refLow);
+        const refHigh = preferRef ? item.refHigh : (prev.refHigh !== null ? prev.refHigh : item.refHigh);
+        const refText = preferRef ? item.refText : (prev.refText || item.refText || '');
+        const refFromReport = Boolean(prev.refFromReport || item.refFromReport);
+        const flag = computeLabFlag(value, notApplicable, item.flag || prev.flag, refLow, refHigh);
+        const needsReview = evaluateNeedsReview(canonical, value, unit, refLow, refHigh, refFromReport);
+        result[idx] = { ...prev, value, notApplicable, unit, refLow, refHigh, refText, refFromReport, flag, needsReview };
       }
     }
     return { merged: result, added, deduped };
@@ -817,7 +1125,11 @@
     ];
     bloodDates.slice(-8).forEach((d) => {
       const r = appState.dailyRecords[d];
-      const mStr = (r.labMetrics || []).map((m) => m.notApplicable ? `${m.metricName}:不适用` : `${m.metricName}:${fmtMetric(m.value)}${m.flag ? `(${m.flag})` : ''}`).join('，');
+      const mStr = (r.labMetrics || []).map((m) => {
+        if (m.notApplicable) return `${m.metricName}:不适用`;
+        const refStr = m.refText || formatRefRange(m.refLow, m.refHigh);
+        return `${m.metricName}:${fmtMetric(m.value)}${m.flag ? `(${m.flag})` : ''}${refStr ? `[参考${refStr}]` : ''}`;
+      }).join('，');
       lines.push(`• ${d}：${mStr || r.bloodNotes || '已完成血检'}`);
     });
     return lines.filter((l, i, arr) => l !== '' || arr[i - 1] !== '').join('\n');
@@ -956,7 +1268,7 @@
     return d;
   }
 
-  function renderHealthCurveSvg(timeline, refLow, refHigh, unit) {
+  function renderHealthCurveSvg(timeline, refLow, refHigh, unit, refLabel) {
     const valid = timeline.filter((p) => p.value !== null);
     if (!valid.length) {
       return `
@@ -1046,7 +1358,7 @@
             <span class="tabular" style="font-family:var(--font-display);font-size:21px;font-weight:700;margin-left:6px;color:${latestAbn ? 'var(--rose)' : 'var(--sage)'};">${fmtMetric(latest.value)}</span>
             <span style="font-size:12px;color:var(--ink-secondary);margin-left:2px;">${escHtml(unit)}</span>
           </div>
-          <span class="muted-text tabular" style="font-size:11.5px;">${refLow !== null && refHigh !== null ? `参考 ${fmtMetric(refLow)}～${fmtMetric(refHigh)}` : ''}${naPts.length ? ` · 不适用 ${naPts.length}次` : ''}</span>
+          <span class="muted-text tabular" style="font-size:11.5px;">${escHtml(refLabel || (refLow !== null && refHigh !== null ? `参考 ${fmtMetric(refLow)}～${fmtMetric(refHigh)}` : ''))}${naPts.length ? ` · 不适用 ${naPts.length}次` : ''}</span>
         </div>
         <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible;">
           <defs>
@@ -1488,14 +1800,28 @@
     const timeline = bloodDatesAsc.map((dk) => {
       const r = appState.dailyRecords[dk];
       const m = (r.labMetrics || []).find((x) => x.metricName === selectedMetricName);
-      if (m && m.notApplicable) return { dateKey: dk, shortDate: dk.slice(5), value: null, isNotApplicable: true, unit: m.unit || (spec ? spec.unit : ''), refLow: m.refLow ?? (spec ? spec.lo : null), refHigh: m.refHigh ?? (spec ? spec.hi : null) };
-      if (m && m.value !== null) return { dateKey: dk, shortDate: dk.slice(5), value: m.value, isNotApplicable: false, unit: m.unit || (spec ? spec.unit : ''), refLow: m.refLow ?? (spec ? spec.lo : null), refHigh: m.refHigh ?? (spec ? spec.hi : null) };
-      return { dateKey: dk, shortDate: dk.slice(5), value: null, isNotApplicable: false, unit: spec ? spec.unit : '', refLow: spec ? spec.lo : null, refHigh: spec ? spec.hi : null };
+      const spLo = spec ? spec.lo : null;
+      const spHi = spec ? spec.hi : null;
+      if (m && m.notApplicable) {
+        const lo = m.refLow ?? spLo, hi = m.refHigh ?? spHi;
+        const rText = m.refText || formatRefRange(lo, hi);
+        return { dateKey: dk, shortDate: dk.slice(5), value: null, isNotApplicable: true, unit: m.unit || (spec ? spec.unit : ''), refLow: lo, refHigh: hi, refText: rText, refFromReport: Boolean(m.refFromReport) };
+      }
+      if (m && m.value !== null) {
+        const lo = m.refLow ?? spLo, hi = m.refHigh ?? spHi;
+        const rText = m.refText || formatRefRange(lo, hi);
+        return { dateKey: dk, shortDate: dk.slice(5), value: m.value, isNotApplicable: false, unit: m.unit || (spec ? spec.unit : ''), refLow: lo, refHigh: hi, refText: rText, refFromReport: Boolean(m.refFromReport) };
+      }
+      return { dateKey: dk, shortDate: dk.slice(5), value: null, isNotApplicable: false, unit: spec ? spec.unit : '', refLow: spLo, refHigh: spHi, refText: formatRefRange(spLo, spHi), refFromReport: false };
     });
 
-    const refLow = (timeline.find((t) => t.refLow !== null) || {}).refLow ?? (spec ? spec.lo : null);
-    const refHigh = (timeline.find((t) => t.refHigh !== null) || {}).refHigh ?? (spec ? spec.hi : null);
-    const unit = (timeline.find((t) => t.unit) || {}).unit || (spec ? spec.unit : '');
+    const latestRefPt = [...timeline].reverse().find((t) => t.refFromReport) ||
+      [...timeline].reverse().find((t) => t.refText || t.refLow !== null || t.refHigh !== null) || null;
+    const refLow = latestRefPt && latestRefPt.refLow !== null ? latestRefPt.refLow : (spec ? spec.lo : null);
+    const refHigh = latestRefPt && latestRefPt.refHigh !== null ? latestRefPt.refHigh : (spec ? spec.hi : null);
+    const refDisplay = (latestRefPt && latestRefPt.refText) || formatRefRange(refLow, refHigh);
+    const refLabel = refDisplay ? `${latestRefPt && latestRefPt.refFromReport ? '本院参考' : '默认参考'} ${refDisplay}` : '';
+    const unit = ([...timeline].reverse().find((t) => t.unit) || {}).unit || (spec ? spec.unit : '');
 
     // Low CBC gentle alerts from latest blood test
     const latestBloodDate = bloodDatesAsc[bloodDatesAsc.length - 1];
@@ -1531,7 +1857,7 @@
           </div>
         `;
       }
-      return `<div class="list-row"><span class="tabular" style="font-weight:600;">${pt.dateKey}</span>${rightHtml}</div>`;
+      return `<div class="list-row"><div style="display:flex;flex-direction:column;gap:2px;"><span class="tabular" style="font-weight:600;">${pt.dateKey}</span>${pt.refText ? `<span class="muted-text tabular" style="font-size:11px;">${pt.refFromReport ? '本院参考' : '默认参考'} ${escHtml(pt.refText)}</span>` : ''}</div>${rightHtml}</div>`;
     }).join('');
 
     const checkedSet = new Set((appState.followUpChecklistCsv || '').split('|').filter(Boolean));
@@ -1585,7 +1911,7 @@
           </div>
         </div>
         <div class="chips-scroll">${chipsHtml}</div>
-        ${renderHealthCurveSvg(timeline, refLow, refHigh, unit)}
+        ${renderHealthCurveSvg(timeline, refLow, refHigh, unit, refLabel)}
         ${timelineRows ? `<div style="display:flex;flex-direction:column;gap:6px;"><div class="muted-text" style="font-size:11.5px;">「${escHtml(selectedMetricName)}」历次记录（未查项可一键标为不适用）</div>${timelineRows}</div>` : ''}
       </section>
 
@@ -1868,7 +2194,15 @@
         // Sync core metrics to labMetrics
         const map = new Map((draft.labMetrics || []).map((m) => [m.metricName, m]));
         const upsertCore = (name, val, unit, lo, hi) => {
-          if (val !== null) map.set(name, { metricName: name, value: val, notApplicable: false, unit, refLow: lo, refHigh: hi, flag: val < lo ? 'L' : val > hi ? 'H' : '' });
+          if (val !== null) {
+            const prev = map.get(name);
+            const usePrevRef = prev && prev.refFromReport;
+            const rLo = usePrevRef ? prev.refLow : lo;
+            const rHi = usePrevRef ? prev.refHigh : hi;
+            const rText = usePrevRef ? prev.refText : formatRefRange(lo, hi);
+            const flag = computeLabFlag(val, false, prev ? prev.flag : '', rLo, rHi);
+            map.set(name, { metricName: name, value: val, notApplicable: false, unit, refLow: rLo, refHigh: rHi, refText: rText, refFromReport: Boolean(usePrevRef), flag });
+          }
         };
         upsertCore(METRIC_WBC, draft.wbc, '×10⁹/L', 3.5, 9.5);
         upsertCore(METRIC_ANC, draft.anc, '×10⁹/L', 1.8, 6.3);
@@ -1926,27 +2260,63 @@
     return merged;
   }
 
+  function scoreLabParseResult(res) {
+    if (!res || !Array.isArray(res.metrics) || !res.metrics.length) return -1;
+    let known = 0, reportRefs = 0, reviews = 0;
+    for (const m of res.metrics) {
+      if (matchKnownSpec(m.metricName)) known++;
+      if (m.refFromReport) reportRefs++;
+      if (m.needsReview) reviews++;
+    }
+    return known * 10 + res.metrics.length * 2 + reportRefs * 3 - reviews * 2;
+  }
+
   function renderLabScannerSheet() {
     const body = document.getElementById('labSheetBody');
     const historyNames = getAllMetricNames().filter((n) => !labScanState.drafts.some((d) => d.metricName === n));
     const hasAny = labScanState.sources.length > 0 || labScanState.drafts.length > 0;
+    const totalDrafts = labScanState.drafts.length;
+    const reviewCount = labScanState.drafts.filter((d) => !d.notApplicable && d.needsReview).length;
+    const hospitalRefCount = labScanState.drafts.filter((d) => d.refFromReport).length;
+    const autoOkCount = Math.max(0, totalDrafts - reviewCount);
 
-    const draftsHtml = labScanState.drafts.map((d, i) => `
-      <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;">
+    const verifyBannerHtml = totalDrafts ? `
+      <div class="glass-subcard" style="display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid ${reviewCount ? 'var(--blood)' : 'var(--sage)'};background:${reviewCount ? 'var(--blood-soft)' : 'var(--sage-soft)'};">
+        <div style="font-size:13px;font-weight:700;color:${reviewCount ? 'var(--blood)' : 'var(--sage)'};">
+          ${reviewCount ? `已自动核对 ${autoOkCount} / ${totalDrafts} 项 · 仅 ${reviewCount} 项建议确认` : `已自动核对 ${totalDrafts} / ${totalDrafts} 项 ✓`}
+        </div>
+        <div class="muted-text" style="font-size:11.5px;color:var(--ink-secondary);">
+          ${hospitalRefCount ? `已同步提取 ${hospitalRefCount} 项本院参考值（不同医院标准各自独立保存）` : '未检测到纸面参考范围，已暂用默认标准（可在每张卡片手动修改）'}
+        </div>
+      </div>
+    ` : '';
+
+    const draftsHtml = labScanState.drafts.map((d, i) => {
+      const refShown = d.refText || formatRefRange(d.refLow, d.refHigh);
+      const isWarn = !d.notApplicable && d.needsReview;
+      return `
+      <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;padding:11px 12px;${isWarn ? 'border:1px solid var(--blood);' : ''}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:0;">
-            <input type="text" class="ios-input" style="min-height:34px;padding:4px 9px;font-size:13.5px;font-weight:700;flex:1;" data-name-draft="${i}" value="${escHtml(d.metricName)}" />
+          <div style="display:flex;align-items:center;gap:5px;flex:1;min-width:0;flex-wrap:wrap;">
+            <input type="text" class="ios-input" style="min-height:34px;padding:4px 9px;font-size:13.5px;font-weight:700;flex:1;min-width:110px;" data-name-draft="${i}" value="${escHtml(d.metricName)}" />
             ${d.sourceTag ? `<span class="pill pill-neutral" style="padding:2px 7px;font-size:10.5px;">${escHtml(d.sourceTag)}</span>` : ''}
-            ${!d.notApplicable && d.flag ? `<span style="color:var(--rose);font-weight:700;">${d.flag === 'H' ? '↑' : '↓'}</span>` : ''}
+            ${isWarn ? `<span class="pill pill-blood" style="padding:2px 7px;font-size:10.5px;" data-warn-draft="${i}">请核对</span>` : ''}
+            <span data-flag-draft="${i}" style="color:var(--rose);font-weight:700;">${!d.notApplicable && d.flag ? (d.flag === 'H' ? '偏高↑' : '偏低↓') : ''}</span>
           </div>
           <button type="button" style="border:none;background:none;color:var(--ink-tertiary);font-size:15px;cursor:pointer;" data-del-draft="${i}">✕</button>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
-          <input type="text" class="ios-input tabular" style="min-height:40px;font-size:14px;" data-val-draft="${i}" ${d.notApplicable ? 'disabled value="不适用"' : `value="${d.value ?? ''}" placeholder="数值 (${escHtml(d.unit)})"`} />
+          <input type="text" inputmode="decimal" class="ios-input tabular" style="min-height:40px;font-size:14px;" data-val-draft="${i}" ${d.notApplicable ? 'disabled value="不适用"' : `value="${d.value ?? ''}" placeholder="数值 (${escHtml(d.unit)})"`} />
           <button type="button" class="chip-btn ${d.notApplicable ? 'active' : ''}" data-na-draft="${i}" style="height:40px;">${d.notApplicable ? '不适用 ✓' : '不适用'}</button>
         </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span data-ref-label="${i}" style="font-size:11.5px;font-weight:600;white-space:nowrap;color:${d.refFromReport ? 'var(--sage)' : 'var(--ink-tertiary)'};">${d.refFromReport ? '本院参考' : '默认参考'}</span>
+          <input type="text" class="ios-input tabular" style="min-height:32px;padding:3px 9px;font-size:12px;flex:1;" data-ref-draft="${i}" value="${escHtml(refShown)}" placeholder="如 3.5-9.5 或 <10" />
+          ${d.unit ? `<span class="muted-text" style="font-size:11px;white-space:nowrap;">${escHtml(d.unit)}</span>` : ''}
+        </div>
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     const sourcesStripHtml = labScanState.sources.length ? `
       <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
@@ -1979,6 +2349,9 @@
         </label>
         <button type="button" id="btnLabClipParse" class="ios-btn ios-btn-outline" ${labScanState.isOcrRunning ? 'disabled' : ''}>${hasAny ? '+ 剪贴板追加解析' : '剪贴板实况文本'}</button>
       </div>
+      <div class="muted-text" style="font-size:11.5px;line-height:1.45;">
+        拍照纸质单小贴士：已升级阴影矫正与按行表格重建；若纸张较皱或反光，用 <strong>iPhone 相册「实况文本」</strong>选中复制后点「剪贴板实况文本」，识别准确率更高更省时。
+      </div>
 
       ${sourcesStripHtml}
 
@@ -2002,7 +2375,8 @@
         <button type="button" id="btnParseLabTextarea" class="ios-btn ios-btn-outline ios-btn-sm">把上方文字追加解析到列表</button>
       </div>
 
-      ${labScanState.drafts.length ? `<div style="display:flex;flex-direction:column;gap:8px;"><strong style="font-size:13.5px;">已累计提取 ${labScanState.drafts.length} 项指标（可微调数值或标为不适用）</strong>${draftsHtml}</div>` : ''}
+      ${verifyBannerHtml}
+      ${labScanState.drafts.length ? `<div style="display:flex;flex-direction:column;gap:8px;"><strong style="font-size:13.5px;">已累计提取 ${labScanState.drafts.length} 项指标（仅需留意「请核对」标记项）</strong>${draftsHtml}</div>` : ''}
 
       ${historyNames.length ? `
         <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;">
@@ -2100,11 +2474,41 @@
           });
         }
         worker = await window.Tesseract.createWorker('chi_sim+eng');
+        if (typeof worker.setParameters === 'function') {
+          await worker.setParameters({
+            tessedit_pageseg_mode: '6',
+            preserve_interword_spaces: '1'
+          });
+        }
         for (let idx = 0; idx < files.length; idx++) {
           labScanState.ocrIndex = idx + 1;
           renderLabScannerSheet();
-          const { data: { text } } = await worker.recognize(files[idx]);
-          const res = parseLabReportText(text);
+          let target = files[idx];
+          try {
+            target = await preprocessReportImageForOcr(files[idx]);
+          } catch (_) {}
+          const rec = await worker.recognize(target);
+          const data = (rec && rec.data) || {};
+          const textRes = parseLabReportText(data.text || '');
+          const lineBoxes = Array.isArray(data.lines)
+            ? data.lines.filter((l) => l && l.bbox && String(l.text || '').trim()).map((l) => ({
+                left: l.bbox.x0, top: l.bbox.y0, right: l.bbox.x1, bottom: l.bbox.y1, text: l.text
+              }))
+            : [];
+          const wordBoxes = Array.isArray(data.words)
+            ? data.words.filter((w) => w && w.bbox && String(w.text || '').trim()).map((w) => ({
+                left: w.bbox.x0, top: w.bbox.y0, right: w.bbox.x1, bottom: w.bbox.y1, text: w.text
+              }))
+            : [];
+          const candidates = [textRes];
+          if (lineBoxes.length) candidates.push(parseLabFromSpatialBoxes(lineBoxes));
+          if (wordBoxes.length) candidates.push(parseLabFromSpatialBoxes(wordBoxes));
+          let res = textRes;
+          let bestScore = scoreLabParseResult(textRes);
+          for (const c of candidates) {
+            const sc = scoreLabParseResult(c);
+            if (sc > bestScore) { bestScore = sc; res = c; }
+          }
           const tag = `图${labScanState.sources.length + 1}`;
           const m = applyParsedBatchToScan(res, tag);
           totalAdded += m.added;
@@ -2124,9 +2528,14 @@
     });
 
     body.querySelectorAll('[data-name-draft]').forEach((inp) => inp.addEventListener('change', () => {
-      const d = labScanState.drafts[Number(inp.dataset.nameDraft)];
+      const idx = Number(inp.dataset.nameDraft);
+      const d = labScanState.drafts[idx];
       const clean = inp.value.trim();
-      if (clean) d.metricName = clean;
+      if (clean) {
+        d.metricName = clean;
+        d.needsReview = evaluateNeedsReview(d.metricName, d.value, d.unit, d.refLow, d.refHigh, d.refFromReport);
+        renderLabScannerSheet();
+      }
     }));
     body.querySelectorAll('[data-del-draft]').forEach((b) => b.addEventListener('click', () => {
       labScanState.drafts.splice(Number(b.dataset.delDraft), 1);
@@ -2135,23 +2544,56 @@
     body.querySelectorAll('[data-na-draft]').forEach((b) => b.addEventListener('click', () => {
       const d = labScanState.drafts[Number(b.dataset.naDraft)];
       d.notApplicable = !d.notApplicable;
-      if (d.notApplicable) { d.value = null; d.flag = ''; }
+      if (d.notApplicable) { d.value = null; d.flag = ''; d.needsReview = false; }
+      else { d.needsReview = evaluateNeedsReview(d.metricName, d.value, d.unit, d.refLow, d.refHigh, d.refFromReport); }
       renderLabScannerSheet();
     }));
     body.querySelectorAll('[data-val-draft]').forEach((inp) => inp.addEventListener('input', () => {
-      const d = labScanState.drafts[Number(inp.dataset.valDraft)];
-      const v = inp.value.trim() === '' ? null : Number(inp.value.trim());
+      const idx = Number(inp.dataset.valDraft);
+      const d = labScanState.drafts[idx];
+      const raw = normalizeOcrText(inp.value).trim();
+      const v = raw === '' ? null : Number(raw);
       if (v === null || !Number.isNaN(v)) {
         d.value = v;
-        d.flag = v === null ? '' : (d.refHigh !== null && v > d.refHigh ? 'H' : d.refLow !== null && v < d.refLow ? 'L' : '');
+        d.flag = computeLabFlag(v, false, '', d.refLow, d.refHigh);
+        d.needsReview = evaluateNeedsReview(d.metricName, v, d.unit, d.refLow, d.refHigh, d.refFromReport);
+        const fEl = body.querySelector(`[data-flag-draft="${idx}"]`);
+        if (fEl) fEl.textContent = d.flag === 'H' ? '偏高↑' : d.flag === 'L' ? '偏低↓' : '';
       }
+    }));
+    body.querySelectorAll('[data-ref-draft]').forEach((inp) => inp.addEventListener('input', () => {
+      const idx = Number(inp.dataset.refDraft);
+      const d = labScanState.drafts[idx];
+      const raw = inp.value.trim();
+      if (!raw) {
+        d.refText = '';
+        d.refLow = null;
+        d.refHigh = null;
+        d.refFromReport = false;
+      } else {
+        const parsed = parseReferenceText(raw);
+        d.refText = parsed ? parsed.text : raw;
+        d.refLow = parsed ? parsed.low : null;
+        d.refHigh = parsed ? parsed.high : null;
+        d.refFromReport = true;
+      }
+      d.flag = computeLabFlag(d.value, d.notApplicable, '', d.refLow, d.refHigh);
+      d.needsReview = evaluateNeedsReview(d.metricName, d.value, d.unit, d.refLow, d.refHigh, d.refFromReport);
+      const lbl = body.querySelector(`[data-ref-label="${idx}"]`);
+      if (lbl) {
+        lbl.textContent = d.refFromReport ? '本院参考' : '默认参考';
+        lbl.style.color = d.refFromReport ? 'var(--sage)' : 'var(--ink-tertiary)';
+      }
+      const fEl = body.querySelector(`[data-flag-draft="${idx}"]`);
+      if (fEl) fEl.textContent = !d.notApplicable && d.flag ? (d.flag === 'H' ? '偏高↑' : '偏低↓') : '';
     }));
 
     const btnAllNA = body.querySelector('#btnMarkAllMissingNA');
     if (btnAllNA) btnAllNA.addEventListener('click', () => {
       const additions = historyNames.map((n) => {
         const sp = KNOWN_SPECS.find((s) => s.name === n);
-        return { metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '不适用' };
+        const lo = sp ? sp.lo : null, hi = sp ? sp.hi : null;
+        return { metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: lo, refHigh: hi, refText: formatRefRange(lo, hi), refFromReport: false, flag: '', needsReview: false, sourceTag: '不适用' };
       });
       labScanState.drafts = mergeLabDrafts(labScanState.drafts, additions, '不适用').merged;
       renderLabScannerSheet();
@@ -2160,19 +2602,23 @@
     body.querySelectorAll('[data-add-na]').forEach((b) => b.addEventListener('click', () => {
       const n = b.dataset.addNa;
       const sp = KNOWN_SPECS.find((s) => s.name === n);
-      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '不适用' }], '不适用').merged;
+      const lo = sp ? sp.lo : null, hi = sp ? sp.hi : null;
+      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: n, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: lo, refHigh: hi, refText: formatRefRange(lo, hi), refFromReport: false, flag: '', needsReview: false, sourceTag: '不适用' }], '不适用').merged;
       renderLabScannerSheet();
     }));
 
     body.querySelector('#btnAddCustomMetric').addEventListener('click', () => {
       const rawName = body.querySelector('#inAddMetricName').value.trim();
-      const rawVal = body.querySelector('#inAddMetricVal').value.trim();
+      const rawVal = normalizeOcrText(body.querySelector('#inAddMetricVal').value).trim();
       if (!rawName) { showToast('请输入指标名称'); return; }
       const sp = matchKnownSpec(rawName);
       const name = sp ? sp.name : rawName;
       const isNA = rawVal === '';
       const val = isNA ? null : Number(rawVal);
-      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: name, value: val, notApplicable: isNA, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '', sourceTag: '手动' }], '手动').merged;
+      if (!isNA && Number.isNaN(val)) { showToast('请输入有效数值'); return; }
+      const lo = sp ? sp.lo : null, hi = sp ? sp.hi : null;
+      const flag = computeLabFlag(val, isNA, '', lo, hi);
+      labScanState.drafts = mergeLabDrafts(labScanState.drafts, [{ metricName: name, value: val, notApplicable: isNA, unit: sp ? sp.unit : '', refLow: lo, refHigh: hi, refText: formatRefRange(lo, hi), refFromReport: false, flag, needsReview: false, sourceTag: '手动' }], '手动').merged;
       renderLabScannerSheet();
     });
 
@@ -2182,7 +2628,21 @@
       if (!valid.length) return;
       const rec = appState.dailyRecords[dk] ? { ...appState.dailyRecords[dk] } : createEmptyDay();
       const map = new Map((rec.labMetrics || []).map((m) => [m.metricName, m]));
-      valid.forEach((d) => map.set(d.metricName, { metricName: d.metricName, value: d.value, notApplicable: d.notApplicable, unit: d.unit, refLow: d.refLow, refHigh: d.refHigh, flag: d.flag }));
+      valid.forEach((d) => {
+        const refText = d.refText || formatRefRange(d.refLow, d.refHigh);
+        const flag = computeLabFlag(d.value, d.notApplicable, d.flag, d.refLow, d.refHigh);
+        map.set(d.metricName, {
+          metricName: d.metricName,
+          value: d.notApplicable ? null : d.value,
+          notApplicable: Boolean(d.notApplicable),
+          unit: d.unit || '',
+          refLow: d.refLow ?? null,
+          refHigh: d.refHigh ?? null,
+          refText,
+          refFromReport: Boolean(d.refFromReport),
+          flag
+        });
+      });
       rec.labMetrics = Array.from(map.values());
       rec.bloodTest = true;
       if (!rec.bloodTime) rec.bloodTime = getNowHM();
@@ -2247,7 +2707,31 @@
           const caps = [0, 1, 2, 3].map((i) => old.capsules[i] || inc.capsules[i]);
           const pats = [0, 1].map((i) => old.patches[i] || inc.patches[i]);
           const lm = new Map((old.labMetrics || []).map((m) => [m.metricName, m]));
-          (inc.labMetrics || []).forEach((m) => { if (!lm.has(m.metricName) || m.value !== null) lm.set(m.metricName, m); });
+          (inc.labMetrics || []).forEach((m) => {
+            const prev = lm.get(m.metricName);
+            if (!prev) {
+              lm.set(m.metricName, m);
+            } else {
+              const keepVal = m.value !== null ? m.value : prev.value;
+              const keepNA = m.value !== null ? false : (prev.value !== null ? false : (prev.notApplicable || m.notApplicable));
+              const preferIncRef = (!prev.refFromReport && m.refFromReport) || (!prev.refText && Boolean(m.refText));
+              const refLow = preferIncRef ? m.refLow : (prev.refLow !== null ? prev.refLow : m.refLow);
+              const refHigh = preferIncRef ? m.refHigh : (prev.refHigh !== null ? prev.refHigh : m.refHigh);
+              const refText = preferIncRef ? m.refText : (prev.refText || m.refText || formatRefRange(refLow, refHigh));
+              const refFromReport = Boolean(prev.refFromReport || m.refFromReport);
+              lm.set(m.metricName, {
+                metricName: m.metricName,
+                value: keepNA ? null : keepVal,
+                notApplicable: keepNA,
+                unit: m.unit || prev.unit || '',
+                refLow,
+                refHigh,
+                refText,
+                refFromReport,
+                flag: computeLabFlag(keepNA ? null : keepVal, keepNA, m.flag || prev.flag, refLow, refHigh)
+              });
+            }
+          });
           merged[dk] = normalizeRecord({
             ...old,
             capsules: caps,
@@ -2455,7 +2939,7 @@
       if (idx >= 0 && labs[idx].notApplicable) labs.splice(idx, 1);
       else {
         const sp = KNOWN_SPECS.find((s) => s.name === selectedMetricName);
-        const entry = { metricName: selectedMetricName, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, flag: '' };
+        const entry = { metricName: selectedMetricName, value: null, notApplicable: true, unit: sp ? sp.unit : '', refLow: sp ? sp.lo : null, refHigh: sp ? sp.hi : null, refText: formatRefRange(sp ? sp.lo : null, sp ? sp.hi : null), refFromReport: false, flag: '' };
         if (idx >= 0) labs[idx] = entry; else labs.push(entry);
       }
       r.labMetrics = labs;

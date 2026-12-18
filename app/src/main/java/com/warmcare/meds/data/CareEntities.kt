@@ -124,6 +124,8 @@ data class LabMetricEntity(
     val unit: String = "",
     val refLow: Double? = null,
     val refHigh: Double? = null,
+    val refText: String = "",
+    val refFromReport: Boolean = false,
     val flag: String = "" // "", "H", "L"
 )
 

@@ -112,6 +112,15 @@ class CareRepository(private val dao: CareDao) {
         val entities = drafts
             .filter { it.metricName.isNotBlank() && (it.notApplicable || it.value != null) }
             .map { d ->
+                val cleanRefText = d.refText.trim().ifBlank {
+                    when {
+                        d.refLow != null && d.refHigh != null && d.refLow <= d.refHigh ->
+                            "${d.refLow.toDisplayStr()}-${d.refHigh.toDisplayStr()}"
+                        d.refHigh != null -> "<${d.refHigh.toDisplayStr()}"
+                        d.refLow != null -> ">${d.refLow.toDisplayStr()}"
+                        else -> ""
+                    }
+                }
                 LabMetricEntity(
                     dateKey = dateKey,
                     metricName = d.metricName.trim(),
@@ -120,6 +129,8 @@ class CareRepository(private val dao: CareDao) {
                     unit = d.unit.trim(),
                     refLow = d.refLow,
                     refHigh = d.refHigh,
+                    refText = cleanRefText,
+                    refFromReport = d.refFromReport,
                     flag = if (d.notApplicable) "" else d.flag
                 )
             }
@@ -265,6 +276,11 @@ class CareRepository(private val dao: CareDao) {
         val records = dao.getAllRecordsOnce()
         val labs = dao.getAllLabMetricsOnce()
         return BackupJsonCodec.exportToJson(cfg, records, labs)
+    }
+
+    private fun Double.toDisplayStr(): String {
+        return if (this % 1.0 == 0.0) this.toInt().toString()
+        else String.format("%.3f", this).trimEnd('0').trimEnd('.')
     }
 
     private suspend fun saveSnapshot(

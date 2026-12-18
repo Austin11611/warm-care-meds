@@ -83,7 +83,9 @@ private data class TimelineMetricPoint(
     val isMissing: Boolean,
     val unit: String,
     val refLow: Double?,
-    val refHigh: Double?
+    val refHigh: Double?,
+    val refText: String = "",
+    val refFromReport: Boolean = false
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -169,7 +171,9 @@ fun BloodAndReviewScreen(
                     isMissing = false,
                     unit = entry.unit.ifBlank { defaultUnit },
                     refLow = entry.refLow ?: defaultLo,
-                    refHigh = entry.refHigh ?: defaultHi
+                    refHigh = entry.refHigh ?: defaultHi,
+                    refText = entry.refText.ifBlank { LabReportParser.formatRefRange(entry.refLow ?: defaultLo, entry.refHigh ?: defaultHi) },
+                    refFromReport = entry.refFromReport
                 )
                 entry != null && entry.value != null -> TimelineMetricPoint(
                     dateKey = dk,
@@ -179,7 +183,9 @@ fun BloodAndReviewScreen(
                     isMissing = false,
                     unit = entry.unit.ifBlank { defaultUnit },
                     refLow = entry.refLow ?: defaultLo,
-                    refHigh = entry.refHigh ?: defaultHi
+                    refHigh = entry.refHigh ?: defaultHi,
+                    refText = entry.refText.ifBlank { LabReportParser.formatRefRange(entry.refLow ?: defaultLo, entry.refHigh ?: defaultHi) },
+                    refFromReport = entry.refFromReport
                 )
                 fallbackVal != null -> TimelineMetricPoint(
                     dateKey = dk,
@@ -189,7 +195,9 @@ fun BloodAndReviewScreen(
                     isMissing = false,
                     unit = defaultUnit,
                     refLow = defaultLo,
-                    refHigh = defaultHi
+                    refHigh = defaultHi,
+                    refText = LabReportParser.formatRefRange(defaultLo, defaultHi),
+                    refFromReport = false
                 )
                 else -> TimelineMetricPoint(
                     dateKey = dk,
@@ -199,7 +207,9 @@ fun BloodAndReviewScreen(
                     isMissing = true,
                     unit = defaultUnit,
                     refLow = defaultLo,
-                    refHigh = defaultHi
+                    refHigh = defaultHi,
+                    refText = LabReportParser.formatRefRange(defaultLo, defaultHi),
+                    refFromReport = false
                 )
             }
         }
@@ -295,9 +305,10 @@ fun BloodAndReviewScreen(
         // 2. Dynamic Multi-Indicator Curve Card (Supports any scanned indicator + "不适用")
         item {
             val numericCount = timelinePoints.count { it.value != null }
-            val refLow = timelinePoints.firstNotNullOfOrNull { it.refLow }
-            val refHigh = timelinePoints.firstNotNullOfOrNull { it.refHigh }
-            val unit = timelinePoints.firstOrNull { it.unit.isNotBlank() }?.unit.orEmpty()
+            val latestRefPt = timelinePoints.lastOrNull { it.refFromReport } ?: timelinePoints.lastOrNull { it.refLow != null || it.refHigh != null }
+            val refLow = latestRefPt?.refLow
+            val refHigh = latestRefPt?.refHigh
+            val unit = timelinePoints.lastOrNull { it.unit.isNotBlank() }?.unit.orEmpty()
 
             WarmCard(borderColor = colors.blood.copy(alpha = 0.35f)) {
                 SectionHeaderRow(
@@ -399,12 +410,21 @@ fun BloodAndReviewScreen(
                                     pt.value != null -> {
                                         val outOfRange = (pt.refLow != null && pt.value < pt.refLow) ||
                                             (pt.refHigh != null && pt.value > pt.refHigh)
-                                        Text(
-                                            text = "${CareScheduleEngine.formatMetric(pt.value)} ${pt.unit}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (outOfRange) colors.rose else colors.sage
-                                        )
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(
+                                                text = "${CareScheduleEngine.formatMetric(pt.value)} ${pt.unit}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (outOfRange) colors.rose else colors.sage
+                                            )
+                                            if (pt.refText.isNotBlank()) {
+                                                Text(
+                                                    text = "${if (pt.refFromReport) "本院参考" else "默认参考"} ${pt.refText}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.inkMuted
+                                                )
+                                            }
+                                        }
                                     }
                                     pt.isNotApplicable -> {
                                         Surface(
@@ -498,7 +518,9 @@ fun BloodAndReviewScreen(
                                                 val chipText = if (m.notApplicable) {
                                                     "$shortName: 不适用"
                                                 } else {
-                                                    "$shortName: ${m.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""}${if (m.flag == "H") "↑" else if (m.flag == "L") "↓" else ""}"
+                                                    val refStr = m.refText.ifBlank { LabReportParser.formatRefRange(m.refLow, m.refHigh) }
+                                                    val refSuffix = if (refStr.isNotBlank()) " ($refStr)" else ""
+                                                    "$shortName: ${m.value?.let { CareScheduleEngine.formatMetric(it) } ?: ""}${if (m.flag == "H") "↑" else if (m.flag == "L") "↓" else ""}$refSuffix"
                                                 }
                                                 WarmPillBadge(
                                                     text = chipText,

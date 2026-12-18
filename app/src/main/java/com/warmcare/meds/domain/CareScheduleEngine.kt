@@ -707,7 +707,11 @@ object CareScheduleEngine {
                 bloodRecords.takeLast(8).forEach { r ->
                     val dynamicItems = labsByDate[r.dateKey].orEmpty().map { m ->
                         if (m.notApplicable) "${m.metricName}:不适用"
-                        else "${m.metricName}:${m.value?.let { formatMetric(it) } ?: ""}${if (m.flag.isNotBlank()) "(${m.flag})" else ""}"
+                        else {
+                            val refStr = m.refText.ifBlank { LabReportParser.formatRefRange(m.refLow, m.refHigh) }
+                            val refPart = if (refStr.isNotBlank()) "[参考$refStr]" else ""
+                            "${m.metricName}:${m.value?.let { formatMetric(it) } ?: ""}${if (m.flag.isNotBlank()) "(${m.flag})" else ""}$refPart"
+                        }
                     }
                     val fallbackMetrics = if (dynamicItems.isEmpty()) {
                         buildList {

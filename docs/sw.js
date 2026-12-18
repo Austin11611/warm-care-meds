@@ -1,4 +1,4 @@
-const CACHE_NAME = 'warmcare-ios-pwa-v1.2.1';
+const CACHE_NAME = 'warmcare-ios-pwa-v1.3.0';
 const CORE_ASSETS = [
   './',
   './index.html',

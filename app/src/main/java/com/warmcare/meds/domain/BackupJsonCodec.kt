@@ -28,7 +28,7 @@ object BackupJsonCodec {
         val sb = StringBuilder(3072)
         sb.append("{\n")
         sb.append("  \"version\": 5,\n")
-        sb.append("  \"appSource\": \"WarmCareMeds-Android-v1.1\",\n")
+        sb.append("  \"appSource\": \"WarmCareMeds-Android-v1.3\",\n")
         sb.append("  \"dataRevision\": \"2026-11-27-v5-offline-fast\",\n")
         sb.append("  \"updatedAt\": ${config.updatedAt},\n")
         sb.append("  \"cycle1Start\": ${quote(config.cycle1Start)},\n")
@@ -71,6 +71,8 @@ object BackupJsonCodec {
                     sb.append("\"unit\": ${quote(m.unit)}, ")
                     sb.append("\"refLow\": ${m.refLow?.toString() ?: "null"}, ")
                     sb.append("\"refHigh\": ${m.refHigh?.toString() ?: "null"}, ")
+                    sb.append("\"refText\": ${quote(m.refText)}, ")
+                    sb.append("\"refFromReport\": ${m.refFromReport}, ")
                     sb.append("\"flag\": ${quote(m.flag)}")
                     sb.append("}")
                     if (lIdx < dayLabs.lastIndex) sb.append(",")
@@ -157,6 +159,8 @@ object BackupJsonCodec {
                         unit = m.str("unit"),
                         refLow = m.doubleOrNull("refLow"),
                         refHigh = m.doubleOrNull("refHigh"),
+                        refText = m.str("refText"),
+                        refFromReport = m.bool("refFromReport", false),
                         flag = m.str("flag")
                     )
                 }.orEmpty()
@@ -293,7 +297,14 @@ object BackupJsonCodec {
             val key = inc.dateKey to inc.metricName
             val old = map[key]
             if (old == null || (old.notApplicable && !inc.notApplicable && inc.value != null) || inc.value != null) {
-                map[key] = inc.copy(id = old?.id ?: 0L)
+                val keepOldRef = old != null && old.refFromReport && !inc.refFromReport
+                map[key] = inc.copy(
+                    id = old?.id ?: 0L,
+                    refLow = if (keepOldRef) old!!.refLow else (inc.refLow ?: old?.refLow),
+                    refHigh = if (keepOldRef) old!!.refHigh else (inc.refHigh ?: old?.refHigh),
+                    refText = if (keepOldRef) old!!.refText else inc.refText.ifBlank { old?.refText.orEmpty() },
+                    refFromReport = inc.refFromReport || (old?.refFromReport == true)
+                )
             }
         }
         return map.values.toList()
