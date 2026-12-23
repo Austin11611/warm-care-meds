@@ -3,6 +3,7 @@ package com.warmcare.meds.domain
 import com.warmcare.meds.data.CareConfigEntity
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.data.LabMetricEntity
 import java.time.DayOfWeek
 import java.time.Duration
@@ -83,6 +84,14 @@ data class BloodAlert(
     val guidance: String
 )
 
+data class ActiveExtraPatch(
+    val dateKey: String,
+    val date: LocalDate,
+    val patch: ExtraFentanylPatch,
+    val expireDateTime: LocalDateTime?,
+    val remainingHours: Long?
+)
+
 data class CycleProgressStats(
     val c1Taken: Int,
     val c2Taken: Int,
@@ -91,6 +100,7 @@ data class CycleProgressStats(
     val percent: Int,
     val totalBloodCount: Int,
     val totalPatchChanges: Int,
+    val totalExtraPatches: Int = 0,
     val totalDelayDays: Int = 0
 )
 
@@ -518,6 +528,41 @@ object CareScheduleEngine {
         }
     }
 
+    fun getActiveExtraPatches(
+        today: LocalDate,
+        recordsByDate: Map<String, DailyCareEntity>,
+        now: LocalDateTime = LocalDateTime.now()
+    ): List<ActiveExtraPatch> {
+        val result = mutableListOf<ActiveExtraPatch>()
+        val oldestKey = formatDateKey(today.minusDays(5))
+        recordsByDate.values
+            .filter { it.dateKey >= oldestKey && it.dateKey <= formatDateKey(today) }
+            .sortedByDescending { it.dateKey }
+            .forEach { rec ->
+                val date = parseDateOrNull(rec.dateKey) ?: return@forEach
+                rec.extraPatches.forEach { p ->
+                    if (!p.removed) {
+                        val t = parseTimeOrNull(p.time)
+                        val exp = t?.let { LocalDateTime.of(date, it).plusHours(72) }
+                            ?: LocalDateTime.of(date.plusDays(3), LocalTime.of(20, 0))
+                        val rem = Duration.between(now, exp).toHours()
+                        if (rem >= -48) {
+                            result.add(
+                                ActiveExtraPatch(
+                                    dateKey = rec.dateKey,
+                                    date = date,
+                                    patch = p,
+                                    expireDateTime = exp,
+                                    remainingHours = rem
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        return result
+    }
+
     fun getNaturalWeekBloodInfo(
         date: LocalDate,
         recordsByDate: Map<String, DailyCareEntity>
@@ -560,6 +605,7 @@ object CareScheduleEngine {
         val percent = ((total * 100.0) / 40.0).toInt().coerceIn(0, 100)
         val totalBlood = recordsByDate.values.count { it.bloodTest }
         val totalPatches = recordsByDate.values.count { it.patchCount > 0 }
+        val totalExtras = recordsByDate.values.sumOf { it.extraPatchCount }
         return CycleProgressStats(
             c1Taken = c1,
             c2Taken = c2,
@@ -567,6 +613,7 @@ object CareScheduleEngine {
             percent = percent,
             totalBloodCount = totalBlood,
             totalPatchChanges = totalPatches,
+            totalExtraPatches = totalExtras,
             totalDelayDays = sch.totalDelayDays
         )
     }
@@ -690,14 +737,27 @@ object CareScheduleEngine {
             appendLine("• 双疗程总进度：${stats.totalTaken}/40 粒（${stats.percent}%）")
             appendLine("• 两疗程后复查：${formatChineseMDW(sch.effectiveFollowUpDue)}${if (config.followUpCompleted) "（已完成复诊：${config.followUpDate}）" else "（待复诊）"}")
             appendLine()
-            appendLine("二、芬太尼透皮贴（2.5mg × 2片 = 5mg，每72小时更换）")
-            appendLine("• 累计换贴记录：${stats.totalPatchChanges} 次")
+            appendLine("二、芬太尼透皮贴（常规 2.5mg × 2片 = 5mg，每72小时更换）")
+            appendLine("• 常规换贴记录：${stats.totalPatchChanges} 次 · 临时追加：${stats.totalExtraPatches} 贴")
             appendLine("• 当前状态：${fen.badgeText}")
             if (fen.lastDate != null) {
-                appendLine("• 最近贴敷：${formatChineseMDW(fen.lastDate)}${if (fen.lastTimeLabel.isNotBlank()) " ${fen.lastTimeLabel}" else ""}${if (fen.lastSite.isNotBlank()) " · 部位：${fen.lastSite}" else ""}")
+                appendLine("• 最近常规贴敷：${formatChineseMDW(fen.lastDate)}${if (fen.lastTimeLabel.isNotBlank()) " ${fen.lastTimeLabel}" else ""}${if (fen.lastSite.isNotBlank()) " · 部位：${fen.lastSite}" else ""}")
             }
             if (fen.nextChangeDate != null) {
-                appendLine("• 下次换贴：${formatChineseMDW(fen.nextChangeDate)}${if (fen.recommendedNextSite.isNotBlank()) "（建议轮换：${fen.recommendedNextSite}）" else ""}")
+                appendLine("• 下次常规换贴：${formatChineseMDW(fen.nextChangeDate)}${if (fen.recommendedNextSite.isNotBlank()) "（建议轮换：${fen.recommendedNextSite}）" else ""}")
+            }
+            val recentExtras = recordsByDate.values
+                .flatMap { rec -> rec.extraPatches.map { rec.dateKey to it } }
+                .sortedByDescending { it.first }
+                .take(6)
+            if (recentExtras.isNotEmpty()) {
+                appendLine("• 近期临时追加记录：")
+                recentExtras.forEach { (dk, p) ->
+                    val status = if (p.removed) "已揭除" else "贴敷中"
+                    val reasonPart = if (p.reason.isNotBlank()) " · ${p.reason}" else ""
+                    val sitePart = if (p.site.isNotBlank()) " · ${p.site}" else ""
+                    appendLine("  - $dk ${p.time} 追加 ${formatMetric(p.doseMg)}mg$sitePart$reasonPart（$status）")
+                }
             }
             appendLine()
             appendLine("三、抽血检查记录（共 ${bloodRecords.size} 次）")

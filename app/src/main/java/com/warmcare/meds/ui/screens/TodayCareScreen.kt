@@ -21,10 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material.icons.rounded.Bloodtype
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.Healing
@@ -62,8 +64,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.domain.CareScheduleEngine
 import com.warmcare.meds.domain.FentanylStage
+import com.warmcare.meds.ui.components.AddExtraPatchDialog
 import com.warmcare.meds.ui.components.SectionHeaderRow
 import com.warmcare.meds.ui.components.WarmCard
 import com.warmcare.meds.ui.components.WarmPillBadge
@@ -87,6 +91,9 @@ fun TodayCareScreen(
     onTogglePatch: (Int) -> Unit,
     onCheckAllPatches: (String?) -> Unit,
     onUpdatePatchSite: (String) -> Unit,
+    onAddExtraPatch: (String, ExtraFentanylPatch) -> Unit,
+    onToggleExtraPatchRemoved: (String, String) -> Unit,
+    onRemoveExtraPatch: (String, String) -> Unit,
     onToggleBloodToday: () -> Unit,
     onOpenLabScan: (String) -> Unit,
     onToggleFollowUp: () -> Unit,
@@ -100,15 +107,31 @@ fun TodayCareScreen(
     val todayRec = uiState.recordsByDate[todayKey] ?: DailyCareEntity(dateKey = todayKey)
     val role = CareScheduleEngine.getEtoposideDayRole(today, uiState.schedule, uiState.recordsByDate)
     val fen = CareScheduleEngine.getFentanylStatusForDate(today, uiState.recordsByDate)
+    val activeExtraPatches = remember(today, uiState.recordsByDate) {
+        CareScheduleEngine.getActiveExtraPatches(today, uiState.recordsByDate)
+    }
     val weekBlood = CareScheduleEngine.getNaturalWeekBloodInfo(today, uiState.recordsByDate)
     val unrecordedPast = remember(today, uiState.schedule, uiState.recordsByDate) {
         CareScheduleEngine.findUnrecordedPastMedDates(today, uiState.schedule, uiState.recordsByDate)
     }
 
     var showReminderTimeDialog by remember { mutableStateOf(false) }
+    var showAddExtraPatchDialog by remember { mutableStateOf(false) }
     var showSkipReasonDialog by remember { mutableStateOf(false) }
     var selectedSkipReason by remember { mutableStateOf("身体不适") }
     var customSkipReason by remember { mutableStateOf("") }
+
+    if (showAddExtraPatchDialog) {
+        AddExtraPatchDialog(
+            dateKey = todayKey,
+            recommendedSite = fen.recommendedNextSite,
+            onDismiss = { showAddExtraPatchDialog = false },
+            onConfirm = { newPatch ->
+                showAddExtraPatchDialog = false
+                onAddExtraPatch(todayKey, newPatch)
+            }
+        )
+    }
 
     if (showReminderTimeDialog) {
         val initTime = CareScheduleEngine.parseTimeOrNull(uiState.config.etoposideReminderTime) ?: LocalTime.of(20, 0)
@@ -715,6 +738,134 @@ fun TodayCareScreen(
                             maxLines = 1
                         )
                     }
+                }
+
+                // Active temporary extra patches across recent days
+                if (todayRec.extraPatchCount > 0 || activeExtraPatches.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.roseSoft.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, colors.rose.copy(alpha = 0.3f))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(11.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "临时追加芬太尼（贴敷中 ${activeExtraPatches.size} 贴）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.rose
+                                )
+                                if (todayRec.extraPatchCount > 0) {
+                                    Text(
+                                        text = "今日总贴 ${CareScheduleEngine.formatMetric(todayRec.totalPatchDoseMg)}mg",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.inkSecondary
+                                    )
+                                }
+                            }
+                            if (activeExtraPatches.isEmpty()) {
+                                Text(
+                                    text = "今日追加的临时贴已全部标记揭除",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary
+                                )
+                            } else {
+                                activeExtraPatches.forEach { ap ->
+                                    val remText = when {
+                                        ap.remainingHours == null -> "独立计时72h"
+                                        ap.remainingHours > 0 -> {
+                                            val d = ap.remainingHours / 24
+                                            val h = ap.remainingHours % 24
+                                            "约剩 ${if (d > 0) "${d}天" else ""}${h}小时满72h"
+                                        }
+                                        else -> "已满72h · 请确认揭除"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = colors.surface,
+                                        border = BorderStroke(1.dp, colors.border)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${CareScheduleEngine.formatShortMD(ap.date)} ${ap.patch.time} · 追加 ${CareScheduleEngine.formatMetric(ap.patch.doseMg)}mg",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colors.inkPrimary
+                                                )
+                                                val sub = listOfNotNull(
+                                                    ap.patch.site.takeIf { it.isNotBlank() },
+                                                    ap.patch.reason.takeIf { it.isNotBlank() },
+                                                    remText
+                                                ).joinToString(" · ")
+                                                Text(
+                                                    text = sub,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if ((ap.remainingHours ?: 1L) <= 0L) colors.rose else colors.inkSecondary
+                                                )
+                                            }
+                                            TextButton(
+                                                onClick = { onToggleExtraPatchRemoved(ap.dateKey, ap.patch.id) },
+                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                            ) {
+                                                Text("已揭除", style = MaterialTheme.typography.labelSmall, color = colors.sage)
+                                            }
+                                            Surface(
+                                                onClick = { onRemoveExtraPatch(ap.dateKey, ap.patch.id) },
+                                                shape = CircleShape,
+                                                color = Color.Transparent
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.DeleteOutline,
+                                                    contentDescription = "删除",
+                                                    tint = colors.inkMuted,
+                                                    modifier = Modifier
+                                                        .padding(4.dp)
+                                                        .size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showAddExtraPatchDialog = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.fentanyl.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        tint = colors.fentanyl,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "疼痛加剧 · 临时追加一贴芬太尼",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.fentanyl
+                    )
                 }
             }
         }

@@ -9,6 +9,7 @@ import com.warmcare.meds.data.CareConfigEntity
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.CareRepository
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.data.LabMetricEntity
 import com.warmcare.meds.data.WarmCareDatabase
 import com.warmcare.meds.domain.BackupJsonCodec
@@ -469,6 +470,46 @@ class CareViewModel(application: Application) : AndroidViewModel(application) {
             repository.updateDayRecord(todayKey, "更新今日芬太尼贴敷部位") { rec ->
                 rec.copy(patchSite = site)
             }
+        }
+    }
+
+    fun addExtraPatch(dateKey: String, patch: ExtraFentanylPatch) {
+        viewModelScope.launch {
+            repository.updateDayRecord(
+                dateKey,
+                "临时追加芬太尼 ${CareScheduleEngine.formatMetric(patch.doseMg)}mg ($dateKey)"
+            ) { rec ->
+                rec.withExtraPatches(rec.extraPatches + patch)
+            }
+            _toastMessage.emit(
+                "已记录临时追加 ${CareScheduleEngine.formatMetric(patch.doseMg)}mg（${patch.time}），不影响常规 72h 换贴周期"
+            )
+        }
+    }
+
+    fun toggleExtraPatchRemoved(dateKey: String, patchId: String) {
+        val stamp = "${CareScheduleEngine.formatDateKey(LocalDate.now())} ${currentTimeHM()}"
+        viewModelScope.launch {
+            var nowRemoved = false
+            repository.updateDayRecord(dateKey, "更新临时芬太尼贴揭除状态") { rec ->
+                val updated = rec.extraPatches.map { p ->
+                    if (p.id == patchId) {
+                        nowRemoved = !p.removed
+                        p.copy(removed = nowRemoved, removedAt = if (nowRemoved) stamp else "")
+                    } else p
+                }
+                rec.withExtraPatches(updated)
+            }
+            _toastMessage.emit(if (nowRemoved) "已标记该临时贴为「已揭除」" else "已恢复为「贴敷中」")
+        }
+    }
+
+    fun removeExtraPatch(dateKey: String, patchId: String) {
+        viewModelScope.launch {
+            repository.updateDayRecord(dateKey, "删除一条临时追加芬太尼记录") { rec ->
+                rec.withExtraPatches(rec.extraPatches.filterNot { it.id == patchId })
+            }
+            _toastMessage.emit("已删除该条临时追加记录")
         }
     }
 

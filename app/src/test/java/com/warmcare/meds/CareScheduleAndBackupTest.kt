@@ -2,6 +2,7 @@ package com.warmcare.meds
 
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.data.LabMetricEntity
 import com.warmcare.meds.domain.BackupJsonCodec
 import com.warmcare.meds.domain.CareScheduleEngine
@@ -405,5 +406,84 @@ class CareScheduleAndBackupTest {
         val crpBack = back.labMetrics.first()
         assertEquals("0-10", crpBack.refText)
         assertTrue(crpBack.refFromReport)
+    }
+
+    @Test
+    fun extraFentanylPatchesRoundTripMergeCountdownAndSummaryWork() {
+        val ep1 = ExtraFentanylPatch(
+            id = "ep_test_1",
+            time = "14:30",
+            doseMg = 2.5,
+            site = "左上臂外侧",
+            reason = "换贴期疼痛加剧",
+            removed = false
+        )
+        val ep2 = ExtraFentanylPatch(
+            id = "ep_test_2",
+            time = "21:00",
+            doseMg = 1.25,
+            site = "右上臂外侧",
+            reason = "突破性疼痛",
+            removed = false
+        )
+
+        val onlyExtraDay = DailyCareEntity(dateKey = "2026-12-22").withExtraPatches(listOf(ep1))
+        assertFalse(onlyExtraDay.isEmpty)
+        assertEquals(1, onlyExtraDay.extraPatchCount)
+        assertEquals(2.5, onlyExtraDay.totalPatchDoseMg, 0.001)
+
+        val regularDay = DailyCareEntity(
+            dateKey = "2026-12-21",
+            patch1 = true,
+            patch2 = true,
+            patchTime1 = "09:00",
+            patchTime2 = "09:00",
+            patchSite = "左胸 + 右胸（双侧胸前）"
+        ).withExtraPatches(listOf(ep2))
+        assertEquals(6.25, regularDay.totalPatchDoseMg, 0.001)
+
+        // Regular 72h schedule MUST NOT reset when an extra patch is applied on day 2
+        val map = mapOf("2026-12-21" to regularDay, "2026-12-22" to onlyExtraDay)
+        val fenStatus = CareScheduleEngine.getFentanylStatusForDate(
+            targetDate = LocalDate.of(2026, 12, 23),
+            recordsByDate = map,
+            now = LocalDateTime.of(2026, 12, 23, 14, 30)
+        )
+        assertEquals(FentanylStage.WEARING, fenStatus.stage)
+        assertEquals(LocalDate.of(2026, 12, 21), fenStatus.lastDate)
+        assertEquals(LocalDate.of(2026, 12, 24), fenStatus.nextChangeDate)
+
+        // Active extra patch tracks its own 72h countdown independently
+        val actives = CareScheduleEngine.getActiveExtraPatches(
+            today = LocalDate.of(2026, 12, 23),
+            recordsByDate = map,
+            now = LocalDateTime.of(2026, 12, 23, 14, 30)
+        )
+        assertEquals(2, actives.size)
+        val ep1Active = actives.first { it.patch.id == "ep_test_1" }
+        assertEquals(48L, ep1Active.remainingHours)
+
+        // JSON backup round-trip preserves extraPatches
+        val cfg = CareConstants.defaultCalibratedConfig()
+        val json = BackupJsonCodec.exportToJson(cfg, listOf(regularDay, onlyExtraDay))
+        val parsed = BackupJsonCodec.parseFromRawText(json).getOrThrow()
+        val reparsedDay2 = parsed.records.first { it.dateKey == "2026-12-22" }
+        assertEquals(1, reparsedDay2.extraPatchCount)
+        assertEquals("换贴期疼痛加剧", reparsedDay2.extraPatches.first().reason)
+        assertEquals("14:30", reparsedDay2.extraPatches.first().time)
+
+        // Merge deduplicates by id and keeps removed=true sticky
+        val incomingRemoved = onlyExtraDay.withExtraPatches(
+            listOf(ep1.copy(removed = true, removedAt = "2026-12-24 09:00"), ep2)
+        )
+        val merged = BackupJsonCodec.mergeRecords(map, listOf(incomingRemoved))
+        val mDay = merged.first { it.dateKey == "2026-12-22" }
+        assertEquals(2, mDay.extraPatchCount)
+        assertTrue(mDay.extraPatches.first { it.id == "ep_test_1" }.removed)
+
+        // Summary includes extra patch info
+        val summary = CareScheduleEngine.buildDoctorSummaryText(cfg, map, today = LocalDate.of(2026, 12, 23))
+        assertTrue(summary.contains("临时追加：2 贴"))
+        assertTrue(summary.contains("换贴期疼痛加剧"))
     }
 }

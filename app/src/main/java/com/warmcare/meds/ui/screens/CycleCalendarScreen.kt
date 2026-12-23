@@ -347,18 +347,20 @@ fun CycleCalendarScreen(
                                     }
 
                                     // Fentanyl tag
-                                    if (fen.shortCalendarText.isNotEmpty()) {
+                                    val extraCnt = rec?.extraPatchCount ?: 0
+                                    if (fen.shortCalendarText.isNotEmpty() || extraCnt > 0) {
                                         val urgentFen = fen.stage == FentanylStage.DUE_TODAY || fen.stage == FentanylStage.OVERDUE
+                                        val fenLabel = when (fen.stage) {
+                                            FentanylStage.APPLIED_TODAY -> if (extraCnt > 0) "贴${fen.appliedCount}+$extraCnt" else "贴${fen.appliedCount}/2"
+                                            FentanylStage.WEARING -> if (extraCnt > 0) "贴+${extraCnt}" else "贴D${fen.dayIndex}"
+                                            FentanylStage.DUE_TODAY -> if (extraCnt > 0) "换+${extraCnt}" else "换贴!"
+                                            FentanylStage.OVERDUE -> if (extraCnt > 0) "超+${extraCnt}" else "超期!"
+                                            FentanylStage.NONE -> "+${extraCnt}贴"
+                                        }
                                         TinyCalendarTag(
-                                            text = when (fen.stage) {
-                                                FentanylStage.APPLIED_TODAY -> "贴${fen.appliedCount}/2"
-                                                FentanylStage.WEARING -> "贴D${fen.dayIndex}"
-                                                FentanylStage.DUE_TODAY -> "换贴!"
-                                                FentanylStage.OVERDUE -> "超期!"
-                                                FentanylStage.NONE -> ""
-                                            },
-                                            bg = if (urgentFen) colors.rose.copy(alpha = 0.22f) else colors.fentanyl.copy(alpha = 0.18f),
-                                            fg = if (urgentFen) colors.rose else colors.fentanyl
+                                            text = fenLabel,
+                                            bg = if (urgentFen || extraCnt > 0) colors.rose.copy(alpha = 0.22f) else colors.fentanyl.copy(alpha = 0.18f),
+                                            fg = if (urgentFen || extraCnt > 0) colors.rose else colors.fentanyl
                                         )
                                     }
 

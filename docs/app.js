@@ -26,6 +26,21 @@
     '左肩背部',
     '右肩背部'
   ];
+  const SINGLE_PATCH_SITES = [
+    '左胸前平坦处',
+    '右胸前平坦处',
+    '左上臂外侧',
+    '右上臂外侧',
+    '左肩背部',
+    '右肩背部'
+  ];
+  const EXTRA_PATCH_DOSES_MG = [1.25, 2.5, 5];
+  const EXTRA_PATCH_REASONS = [
+    '换贴期疼痛加剧',
+    '突破性疼痛',
+    '遵医嘱临时加贴',
+    '旧贴脱落补贴'
+  ];
   const CHECKLIST_ITEMS = [
     '整理近两疗程全部血常规化验单',
     '携带近期影像检查片子或报告',
@@ -161,6 +176,7 @@
       patches: [false, false],
       patchTimes: ['', ''],
       patchSite: '',
+      extraPatches: [],
       bloodTest: false,
       bloodTime: '',
       bloodNotes: '',
@@ -178,7 +194,7 @@
   function createDefaultState() {
     return {
       version: 5,
-      appSource: 'WarmCareMeds-iOS-PWA-v1.3',
+      appSource: 'WarmCareMeds-iOS-PWA-v1.4',
       dataRevision: '2026-11-27-v5-offline-fast',
       updatedAt: Date.now(),
       cycle1Start: '2026-11-25',
@@ -216,6 +232,24 @@
     const capsuleTimes = Array.isArray(r.capsuleTimes) && r.capsuleTimes.length === 4 ? r.capsuleTimes.map((t) => String(t || '')) : ['', '', '', ''];
     const patches = Array.isArray(r.patches) && r.patches.length === 2 ? r.patches.map(Boolean) : [false, false];
     const patchTimes = Array.isArray(r.patchTimes) && r.patchTimes.length === 2 ? r.patchTimes.map((t) => String(t || '')) : ['', ''];
+    const extraPatches = Array.isArray(r.extraPatches)
+      ? r.extraPatches.filter((p) => p && typeof p === 'object').map((p, idx) => {
+          const dose = Number(p.doseMg);
+          const time = String(p.time || '');
+          const site = String(p.site || '');
+          const reason = String(p.reason || '');
+          const cleanDose = (!Number.isNaN(dose) && dose > 0) ? dose : 2.5;
+          return {
+            id: String(p.id || `ep_legacy_${idx}_${time}_${cleanDose}`),
+            time,
+            doseMg: cleanDose,
+            site,
+            reason,
+            removed: Boolean(p.removed),
+            removedAt: String(p.removedAt || '')
+          };
+        })
+      : [];
     const rawLabs = Array.isArray(r.labMetrics) ? r.labMetrics : [];
     const labMap = new Map();
     rawLabs.forEach((m) => {
@@ -253,6 +287,7 @@
       patches,
       patchTimes,
       patchSite: String(r.patchSite || ''),
+      extraPatches,
       bloodTest: Boolean(r.bloodTest) || labMetrics.length > 0,
       bloodTime: String(r.bloodTime || ''),
       bloodNotes: String(r.bloodNotes || ''),
@@ -275,7 +310,7 @@
     }
     const out = {
       version: 5,
-      appSource: 'WarmCareMeds-iOS-PWA-v1.3',
+      appSource: 'WarmCareMeds-iOS-PWA-v1.4',
       dataRevision: '2026-11-27-v5-offline-fast',
       updatedAt: typeof raw.updatedAt === 'number' ? raw.updatedAt : Date.now(),
       cycle1Start: isValidDateKey(raw.cycle1Start) ? raw.cycle1Start : base.cycle1Start,
@@ -477,6 +512,64 @@
     return { stage: 'overdue', appliedCount: 0, lastDate: last.date, lastTime: hm, lastSite: last.rec.patchSite || '', nextDate, remainingHours: remH, dayIndex: gap + 1, badgeText: `已超期 ${gap - 3} 天未换贴`, shortText: '超期!', recommendedSite: recSite };
   }
 
+  function mergeExtraPatches(existing, incoming) {
+    const a = Array.isArray(existing) ? existing : [];
+    const b = Array.isArray(incoming) ? incoming : [];
+    if (!a.length) return b.map((x) => ({ ...x }));
+    if (!b.length) return a.map((x) => ({ ...x }));
+    const keyOf = (p) => (p.id && !String(p.id).startsWith('ep_legacy_'))
+      ? p.id
+      : `${p.time}|${p.doseMg}|${p.site}|${p.reason}`;
+    const map = new Map();
+    a.forEach((p) => map.set(keyOf(p), { ...p }));
+    b.forEach((inc) => {
+      const k = keyOf(inc);
+      const old = map.get(k);
+      if (!old) {
+        map.set(k, { ...inc });
+      } else {
+        const removed = Boolean(old.removed || inc.removed);
+        map.set(k, {
+          ...old,
+          time: inc.time || old.time,
+          doseMg: inc.doseMg > 0 ? inc.doseMg : old.doseMg,
+          site: inc.site || old.site,
+          reason: (old.reason && inc.reason && old.reason !== inc.reason && !inc.reason.includes(old.reason) && !old.reason.includes(inc.reason))
+            ? `${old.reason}；${inc.reason}`
+            : (inc.reason || old.reason),
+          removed,
+          removedAt: removed ? (inc.removedAt || old.removedAt || '') : ''
+        });
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function getActiveExtraPatches(today) {
+    const oldest = addDays(today, -5);
+    const out = [];
+    const now = new Date();
+    Object.keys(appState.dailyRecords)
+      .filter((d) => d >= oldest && d <= today)
+      .sort()
+      .reverse()
+      .forEach((dk) => {
+        const r = appState.dailyRecords[dk];
+        (r.extraPatches || []).forEach((p) => {
+          if (p.removed) return;
+          const [hh, mm] = /^\d{1,2}:\d{2}$/.test(p.time || '') ? p.time.split(':').map(Number) : [20, 0];
+          const [yy, mo, dd] = dk.split('-').map(Number);
+          const applied = new Date(yy, mo - 1, dd, hh, mm, 0);
+          const expire = new Date(applied.getTime() + 72 * 3600000);
+          const remH = Math.floor((expire.getTime() - now.getTime()) / 3600000);
+          if (remH >= -48) {
+            out.push({ dateKey: dk, patch: p, expire, remainingHours: remH });
+          }
+        });
+      });
+    return out;
+  }
+
   function getWeekBloodInfo(dateStr) {
     const monday = getNaturalWeekMonday(dateStr);
     const sunday = addDays(monday, 6);
@@ -496,7 +589,8 @@
     const total = c1 + c2;
     const totalBlood = Object.values(appState.dailyRecords).filter((r) => r.bloodTest).length;
     const totalPatches = Object.values(appState.dailyRecords).filter((r) => (r.patches || []).some(Boolean)).length;
-    return { c1, c2, total, percent: Math.min(100, Math.round((total / 40) * 100)), totalBlood, totalPatches };
+    const totalExtraPatches = Object.values(appState.dailyRecords).reduce((s, r) => s + ((r.extraPatches || []).length), 0);
+    return { c1, c2, total, percent: Math.min(100, Math.round((total / 40) * 100)), totalBlood, totalPatches, totalExtraPatches };
   }
 
   function getAllMetricNames() {
@@ -1073,6 +1167,15 @@
       }
     }
 
+    // Active temporary extra patches 72h removal reminders
+    getActiveExtraPatches(today).forEach((ap) => {
+      if (ap.remainingHours > 0) {
+        const ed = `${ap.expire.getFullYear()}-${pad2(ap.expire.getMonth() + 1)}-${pad2(ap.expire.getDate())}`;
+        const eh = pad2(ap.expire.getHours()), em = pad2(ap.expire.getMinutes());
+        addEvt(`ep-${ap.patch.id}`, fmtIcsDate(ed, eh, em), fmtIcsDate(ed, eh, pad2((Number(em) + 20) % 60)), `暖程药记：核对临时芬太尼贴已满72h (${fmtMetric(ap.patch.doseMg)}mg)`, `${ap.dateKey} ${ap.patch.time} 临时追加${ap.patch.site ? '于' + ap.patch.site : ''}，已满 72 小时请确认揭除旧贴。`);
+      }
+    });
+
     // Follow-up review
     if (!appState.followUpCompleted && sch.effectiveFollowUpDue >= today) {
       addEvt(`followup-${sch.effectiveFollowUpDue}`, fmtIcsDate(sch.effectiveFollowUpDue, '08', '30'), fmtIcsDate(sch.effectiveFollowUpDue, '09', '30'), '暖程药记：两疗程后医院复查', '请带齐近两疗程血常规化验单、影像报告与复诊摘要前往医院复诊。');
@@ -1116,13 +1219,24 @@
       `• 双疗程总进度：${stats.total}/40 粒（${stats.percent}%）`,
       `• 两疗程后复查：${formatChineseMDW(sch.effectiveFollowUpDue)}${appState.followUpCompleted ? `（已完成：${appState.followUpDate}）` : '（待复诊）'}`,
       '',
-      '二、芬太尼透皮贴（2.5mg×2片=5mg，每72h）',
-      `• 当前状态：${fen.badgeText} · 累计换贴 ${stats.totalPatches} 次`,
-      fen.lastDate ? `• 最近贴敷：${formatChineseMDW(fen.lastDate)} ${fen.lastTime}${fen.lastSite ? `（${fen.lastSite}）` : ''}` : '• 暂无贴敷记录',
-      fen.nextDate ? `• 下次换贴：${formatChineseMDW(fen.nextDate)}（建议轮换：${fen.recommendedSite}）` : '',
-      '',
-      `三、抽血检查记录（共 ${bloodDates.length} 次）`
+      '二、芬太尼透皮贴（常规 2.5mg×2片=5mg，每72h）',
+      `• 当前状态：${fen.badgeText} · 常规换贴 ${stats.totalPatches} 次 · 临时追加 ${stats.totalExtraPatches} 贴`,
+      fen.lastDate ? `• 最近常规贴敷：${formatChineseMDW(fen.lastDate)} ${fen.lastTime}${fen.lastSite ? `（${fen.lastSite}）` : ''}` : '• 暂无贴敷记录',
+      fen.nextDate ? `• 下次常规换贴：${formatChineseMDW(fen.nextDate)}（建议轮换：${fen.recommendedSite}）` : '',
+      `• 近期临时追加记录：`
     ];
+    const recentExtras = [];
+    Object.keys(appState.dailyRecords).sort().reverse().forEach((dk) => {
+      (appState.dailyRecords[dk].extraPatches || []).forEach((p) => recentExtras.push({ dk, p }));
+    });
+    if (recentExtras.length) {
+      recentExtras.slice(0, 6).forEach(({ dk, p }) => {
+        lines.push(`  - ${dk} ${p.time} 追加 ${fmtMetric(p.doseMg)}mg${p.site ? ` · ${p.site}` : ''}${p.reason ? ` · ${p.reason}` : ''}（${p.removed ? '已揭除' : '贴敷中'}）`);
+      });
+    } else {
+      lines.pop();
+    }
+    lines.push('', `三、抽血检查记录（共 ${bloodDates.length} 次）`);
     bloodDates.slice(-8).forEach((d) => {
       const r = appState.dailyRecords[d];
       const mStr = (r.labMetrics || []).map((m) => {
@@ -1186,7 +1300,8 @@
     ctx.fillStyle = '#7B5D9B'; ctx.font = 'bold 32px -apple-system, "PingFang SC", sans-serif';
     ctx.fillText(fen.badgeText, 92, y + 124);
     ctx.fillStyle = '#4B3F36'; ctx.font = '28px -apple-system, "PingFang SC", sans-serif';
-    ctx.fillText(fen.lastDate ? `最近贴敷：${formatChineseMDW(fen.lastDate)} ${fen.lastTime}  累计 ${stats.totalPatches} 次` : '暂无贴敷记录', 92, y + 180);
+    const extraNote = stats.totalExtraPatches > 0 ? ` · 追加 ${stats.totalExtraPatches} 贴` : '';
+    ctx.fillText(fen.lastDate ? `最近贴敷：${formatChineseMDW(fen.lastDate)} ${fen.lastTime}  常规 ${stats.totalPatches} 次${extraNote}` : `暂无贴敷记录${extraNote}`, 92, y + 180);
     ctx.fillText(fen.nextDate ? `下次换贴：${formatChineseMDW(fen.nextDate)}  建议：${fen.recommendedSite}` : '每72小时换贴，建议左右对称轮换', 92, y + 230);
 
     y += 298;
@@ -1633,6 +1748,34 @@
     }).join('');
 
     const siteOptions = ['<option value="">选择贴敷部位...</option>', ...PATCH_SITES.map((s) => `<option value="${escHtml(s)}" ${rec.patchSite === s ? 'selected' : ''}>${escHtml(s)}</option>`)].join('');
+    const activeExtras = getActiveExtraPatches(today);
+    const todayExtras = rec.extraPatches || [];
+    const todayTotalDoseMg = rec.patches.filter(Boolean).length * 2.5 + todayExtras.reduce((s, p) => s + (p.doseMg || 0), 0);
+
+    const activeExtrasHtml = (todayExtras.length || activeExtras.length) ? `
+      <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--rose);background:var(--rose-soft);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:12.5px;color:var(--rose);">临时追加芬太尼（贴敷中 ${activeExtras.length} 贴）</strong>
+          ${todayExtras.length ? `<span class="muted-text tabular" style="font-size:11.5px;">今日总贴 ${fmtMetric(todayTotalDoseMg)}mg</span>` : ''}
+        </div>
+        ${activeExtras.length ? activeExtras.map((ap) => {
+          const remTxt = ap.remainingHours > 0
+            ? `约剩 ${Math.floor(ap.remainingHours / 24) > 0 ? Math.floor(ap.remainingHours / 24) + '天' : ''}${ap.remainingHours % 24}小时满72h`
+            : '已满72h · 请确认揭除';
+          const meta = [ap.patch.site, ap.patch.reason, remTxt].filter(Boolean).join(' · ');
+          return `
+            <div class="list-row" style="padding:8px 10px;gap:8px;">
+              <div style="min-width:0;flex:1;">
+                <div class="tabular" style="font-size:12.5px;font-weight:700;">${formatShortMD(ap.dateKey)} ${escHtml(ap.patch.time)} · 追加 ${fmtMetric(ap.patch.doseMg)}mg</div>
+                <div class="muted-text" style="font-size:11px;color:${ap.remainingHours <= 0 ? 'var(--rose)' : 'var(--ink-secondary)'};">${escHtml(meta)}</div>
+              </div>
+              <button type="button" class="pill pill-sage" style="border:none;cursor:pointer;" data-toggle-ep-rm="${escHtml(ap.dateKey)}|${escHtml(ap.patch.id)}">已揭除</button>
+              <button type="button" style="border:none;background:none;color:var(--ink-tertiary);font-size:14px;cursor:pointer;" data-del-ep="${escHtml(ap.dateKey)}|${escHtml(ap.patch.id)}">✕</button>
+            </div>
+          `;
+        }).join('') : `<div class="muted-text" style="font-size:11.5px;">今日追加的临时贴已全部标记揭除</div>`}
+      </div>
+    ` : '';
 
     html += `
       <section class="glass-card ${fen.stage === 'due_today' || fen.stage === 'overdue' ? 'tint-rose' : 'tint-fentanyl'}">
@@ -1655,6 +1798,8 @@
           <select id="todaySiteSelect" class="ios-select" style="font-size:13px;">${siteOptions}</select>
           <button type="button" id="btnAllPatchesToday" class="ios-btn ios-btn-fentanyl" style="min-height:44px;font-size:13.5px;">${rec.patches.every(Boolean) ? '✓ 已贴 2/2 片' : '一键贴好 2 片'}</button>
         </div>
+        ${activeExtrasHtml}
+        <button type="button" id="btnAddExtraPatchToday" class="ios-btn ios-btn-outline ios-btn-sm" style="color:var(--fentanyl);border-color:rgba(123,93,155,0.42);">+ 疼痛加剧 · 临时追加一贴芬太尼</button>
       </section>
     `;
 
@@ -1726,8 +1871,12 @@
               : '';
 
         const fenUrg = fen.stage === 'due_today' || fen.stage === 'overdue';
-        const fenTag = fen.shortText
-          ? `<div class="cal-tag" style="background:${fenUrg ? 'var(--rose-soft)' : 'var(--fentanyl-soft)'};color:${fenUrg ? 'var(--rose)' : 'var(--fentanyl)'};">${fen.shortText}</div>`
+        const extraCnt = rec && Array.isArray(rec.extraPatches) ? rec.extraPatches.length : 0;
+        const fenLabel = fen.shortText
+          ? (extraCnt > 0 ? `${fen.shortText}+${extraCnt}` : fen.shortText)
+          : (extraCnt > 0 ? `+${extraCnt}贴` : '');
+        const fenTag = fenLabel
+          ? `<div class="cal-tag" style="background:${(fenUrg || extraCnt > 0) ? 'var(--rose-soft)' : 'var(--fentanyl-soft)'};color:${(fenUrg || extraCnt > 0) ? 'var(--rose)' : 'var(--fentanyl)'};">${fenLabel}</div>`
           : '';
         const bloodTag = rec && rec.bloodTest
           ? `<div class="cal-tag" style="background:var(--blood-soft);color:var(--blood);">血检</div>`
@@ -2061,18 +2210,111 @@
     });
   }
 
+  function openAddExtraPatchDialog(dateKey, recommendedSite, onConfirm) {
+    let selectedDose = 2.5;
+    let selectedReason = EXTRA_PATCH_REASONS[0];
+    const defaultSite = (recommendedSite || '').split(' + ')[0] || '';
+    let selectedSite = defaultSite;
+    let timeVal = getNowHM();
+    let noteVal = '';
+
+    const renderExtraBody = () => {
+      openDialogSheet(`
+        <div class="sheet-handle"></div>
+        <div class="sec-head">
+          <div>
+            <h3 class="sec-title">临时追加芬太尼贴</h3>
+            <p class="sec-sub">${dateKey} · 独立计时 72 小时，不影响常规 2 片换贴周期</p>
+          </div>
+          <button type="button" class="glass-icon-btn round-only" data-close-dialog>✕</button>
+        </div>
+        <div class="list-row">
+          <span style="font-size:13.5px;font-weight:600;">贴敷时间</span>
+          <input type="time" id="epInputTime" class="ios-input tabular" style="width:126px;min-height:38px;" value="${escHtml(timeVal)}" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <strong style="font-size:13px;">追加剂量（单片规格）</strong>
+          <div style="display:flex;gap:8px;">
+            ${EXTRA_PATCH_DOSES_MG.map((d) => `<button type="button" class="chip-btn ${selectedDose === d ? 'active' : ''}" style="flex:1;justify-content:center;${selectedDose === d ? 'background:var(--fentanyl);' : ''}" data-ep-dose="${d}">${fmtMetric(d)}mg</button>`).join('')}
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <strong style="font-size:13px;">贴敷部位（请避开旧贴处）</strong>
+          <select id="epSelectSite" class="ios-select" style="font-size:13.5px;">
+            <option value="">选择部位（选填）</option>
+            ${SINGLE_PATCH_SITES.map((s) => `<option value="${escHtml(s)}" ${selectedSite === s ? 'selected' : ''}>${escHtml(s)}</option>`).join('')}
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <strong style="font-size:13px;">追加原因</strong>
+          <div class="wrap-tags">
+            ${EXTRA_PATCH_REASONS.map((r) => `<button type="button" class="chip-btn ${selectedReason === r ? 'active' : ''}" style="${selectedReason === r ? 'background:var(--fentanyl);' : ''}" data-ep-reason="${escHtml(r)}">${escHtml(r)}</button>`).join('')}
+          </div>
+          <input type="text" id="epInputNote" class="ios-input" placeholder="补充说明（选填，如疼痛部位/程度）" value="${escHtml(noteVal)}" />
+        </div>
+        <div class="glass-subcard" style="padding:10px 12px;font-size:12px;line-height:1.5;border:1px solid var(--rose);background:var(--rose-soft);color:var(--ink-primary);">
+          安全提示：临时追加芬太尼贴建议经主治医生确认剂量；避开热源并核对旧贴是否已撕除。若出现明显嗜睡、意识模糊或呼吸变慢，请立即就医。
+        </div>
+        <button type="button" id="btnConfirmExtraPatch" class="ios-btn ios-btn-fentanyl">确认追加芬太尼贴</button>
+      `);
+      const dBody = document.getElementById('dialogSheetBody');
+      const syncFields = () => {
+        const tEl = dBody.querySelector('#epInputTime'); if (tEl) timeVal = tEl.value || timeVal;
+        const sEl = dBody.querySelector('#epSelectSite'); if (sEl) selectedSite = sEl.value;
+        const nEl = dBody.querySelector('#epInputNote'); if (nEl) noteVal = nEl.value;
+      };
+      dBody.querySelectorAll('[data-ep-dose]').forEach((b) => b.addEventListener('click', () => {
+        syncFields(); selectedDose = Number(b.dataset.epDose); renderExtraBody();
+      }));
+      dBody.querySelectorAll('[data-ep-reason]').forEach((b) => b.addEventListener('click', () => {
+        syncFields(); selectedReason = selectedReason === b.dataset.epReason ? '' : b.dataset.epReason; renderExtraBody();
+      }));
+      dBody.querySelector('#btnConfirmExtraPatch').addEventListener('click', () => {
+        syncFields();
+        const combinedReason = [selectedReason.trim(), noteVal.trim()].filter(Boolean).join(' · ');
+        const patch = {
+          id: `ep_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`,
+          time: timeVal || getNowHM(),
+          doseMg: selectedDose,
+          site: selectedSite,
+          reason: combinedReason,
+          removed: false,
+          removedAt: ''
+        };
+        closeSheet('dialogSheetBackdrop');
+        onConfirm(patch);
+      });
+    };
+    renderExtraBody();
+  }
+
   function openDayDetailSheet(dateKey) {
     const sch = getCycleSchedule();
     const role = getEtoposideDayRole(dateKey, sch);
     const fen = getFentanylStatus(dateKey);
-    const draft = JSON.parse(JSON.stringify(appState.dailyRecords[dateKey] || createEmptyDay()));
+    const draft = normalizeRecord(JSON.parse(JSON.stringify(appState.dailyRecords[dateKey] || createEmptyDay())));
 
     const renderBody = () => {
       const body = document.getElementById('daySheetBody');
-      const capBtns = [0, 1, 2, 3].map((i) => `<button type="button" class="chip-btn ${draft.capsules[i] ? 'active-etoposide' : ''}" style="flex:1;justify-content:center;" data-mcap="${i}">第${i + 1}粒${draft.capsules[i] ? '✓' : ''}</button>`).join('');
-      const patBtns = [0, 1].map((i) => `<button type="button" class="chip-btn ${draft.patches[i] ? 'active' : ''}" style="flex:1;justify-content:center;${draft.patches[i] ? 'background:var(--fentanyl);' : ''}" data-mpat="${i}">第${i + 1}片(2.5mg)${draft.patches[i] ? '✓' : ''}</button>`).join('');
+      const capBtns = [0, 1, 2, 3].map((i) => `<button type="button" class="chip-btn ${draft.capsules[i] ? 'active-etoposide' : ''}" style="flex:1;justify-content:center;flex-direction:column;height:auto;padding:8px 4px;line-height:1.25;" data-mcap="${i}"><span>第${i + 1}粒${draft.capsules[i] ? '✓' : ''}</span>${draft.capsules[i] && draft.capsuleTimes[i] ? `<span class="tabular" style="font-size:10px;opacity:0.88;">${escHtml(draft.capsuleTimes[i])}</span>` : ''}</button>`).join('');
+      const patBtns = [0, 1].map((i) => `<button type="button" class="chip-btn ${draft.patches[i] ? 'active' : ''}" style="flex:1;justify-content:center;flex-direction:column;height:auto;padding:8px 4px;line-height:1.25;${draft.patches[i] ? 'background:var(--fentanyl);' : ''}" data-mpat="${i}"><span>第${i + 1}片(2.5mg)${draft.patches[i] ? '✓' : ''}</span>${draft.patches[i] && draft.patchTimes[i] ? `<span class="tabular" style="font-size:10px;opacity:0.88;">${escHtml(draft.patchTimes[i])}</span>` : ''}</button>`).join('');
       const symBtns = SYMPTOM_TAGS.map((t) => `<button type="button" class="chip-btn ${draft.symptoms.includes(t) ? 'active-etoposide' : ''}" data-msym="${escHtml(t)}">${escHtml(t)}</button>`).join('');
       const siteOpts = [`<option value="">选择贴敷部位（建议：${escHtml(fen.recommendedSite)}）</option>`, ...PATCH_SITES.map((s) => `<option value="${escHtml(s)}" ${draft.patchSite === s ? 'selected' : ''}>${escHtml(s)}</option>`)].join('');
+      const capUnifiedTime = (draft.capsuleTimes.find((t) => /^\d{1,2}:\d{2}$/.test(t || '')) || appState.etoposideReminderTime || '20:00');
+      const patUnifiedTime = (draft.patchTimes.find((t) => /^\d{1,2}:\d{2}$/.test(t || '')) || getNowHM());
+      const dayTotalDose = draft.patches.filter(Boolean).length * 2.5 + draft.extraPatches.reduce((s, p) => s + (p.doseMg || 0), 0);
+
+      const extraListHtml = draft.extraPatches.map((ep, idx) => `
+        <div class="list-row" style="padding:8px 10px;gap:8px;flex-wrap:wrap;">
+          <div style="min-width:120px;flex:1;">
+            <div style="font-size:12.5px;font-weight:700;color:${ep.removed ? 'var(--ink-tertiary)' : 'var(--fentanyl)'};">追加 ${fmtMetric(ep.doseMg)}mg${ep.removed ? '（已揭除）' : '（贴敷中）'}</div>
+            <div class="muted-text" style="font-size:11px;">${escHtml([ep.site, ep.reason].filter(Boolean).join(' · ') || '临时追加')}</div>
+          </div>
+          <input type="time" class="ios-input tabular" style="width:108px;min-height:32px;font-size:12.5px;padding:3px 6px;" data-mep-time="${idx}" value="${escHtml(ep.time || getNowHM())}" />
+          <button type="button" class="pill pill-sage" style="border:none;cursor:pointer;" data-mep-toggle="${idx}">${ep.removed ? '恢复' : '揭除'}</button>
+          <button type="button" style="border:none;background:none;color:var(--ink-tertiary);font-size:14px;cursor:pointer;" data-mep-del="${idx}">✕</button>
+        </div>
+      `).join('');
 
       body.innerHTML = `
         <div class="sheet-handle"></div>
@@ -2090,6 +2332,12 @@
             <button type="button" id="btnModalAllCap" style="border:none;background:none;color:var(--etoposide);font-weight:700;font-size:13px;cursor:pointer;">${draft.capsules.every(Boolean) ? '清空' : '全选4粒'}</button>
           </div>
           <div style="display:flex;gap:6px;">${capBtns}</div>
+          ${draft.capsules.some(Boolean) ? `
+            <div class="list-row" style="padding:8px 12px;">
+              <span style="font-size:12.5px;font-weight:600;">实际服药时间（统一更新已勾选粒数）</span>
+              <input type="time" id="inputModalCapTime" class="ios-input tabular" style="width:118px;min-height:36px;font-size:13px;" value="${escHtml(capUnifiedTime)}" />
+            </div>
+          ` : ''}
           <label class="list-row" style="cursor:pointer;background:${draft.etoposideSkipped ? 'var(--blood-soft)' : 'var(--glass-sub)'};">
             <span style="font-size:13px;font-weight:600;color:${draft.etoposideSkipped ? 'var(--blood)' : 'var(--ink-primary)'};">当日未按时服用（暂停 · 疗程自动后延）</span>
             <input type="checkbox" id="chkModalSkip" ${draft.etoposideSkipped ? 'checked' : ''} style="width:19px;height:19px;accent-color:var(--blood);" />
@@ -2103,7 +2351,23 @@
             <button type="button" id="btnModalAllPat" style="border:none;background:none;color:var(--fentanyl);font-weight:700;font-size:13px;cursor:pointer;">贴好2片</button>
           </div>
           <div style="display:flex;gap:6px;">${patBtns}</div>
+          ${draft.patches.some(Boolean) ? `
+            <div class="list-row" style="padding:8px 12px;">
+              <span style="font-size:12.5px;font-weight:600;">实际换贴时间（精确计算 72h 倒计时）</span>
+              <input type="time" id="inputModalPatchTime" class="ios-input tabular" style="width:118px;min-height:36px;font-size:13px;" value="${escHtml(patUnifiedTime)}" />
+            </div>
+          ` : ''}
           <select id="selModalSite" class="ios-select" style="font-size:13.5px;">${siteOpts}</select>
+          <div class="glass-subcard" style="display:flex;flex-direction:column;gap:8px;border:1px solid rgba(123,93,155,0.28);background:var(--fentanyl-soft);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;color:var(--fentanyl);">临时追加芬太尼贴（不影响常规 72h 周期）</div>
+                <div class="muted-text" style="font-size:11px;">${draft.extraPatches.length ? `当日已追加 ${draft.extraPatches.length} 贴 · 总贴敷 ${fmtMetric(dayTotalDose)}mg` : '疼痛加剧需临时多贴时在此记录'}</div>
+              </div>
+              <button type="button" id="btnModalAddExtra" class="pill pill-fentanyl" style="border:none;cursor:pointer;font-weight:700;white-space:nowrap;">+ 追加一贴</button>
+            </div>
+            ${extraListHtml}
+          </div>
         </div>
 
         <div class="glass-subcard" style="display:flex;flex-direction:column;gap:9px;">
@@ -2168,6 +2432,40 @@
         renderBody();
       });
       body.querySelector('#selModalSite').addEventListener('change', (e) => { draft.patchSite = e.target.value; });
+      const capTimeEl = body.querySelector('#inputModalCapTime');
+      if (capTimeEl) capTimeEl.addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        draft.capsuleTimes = draft.capsules.map((on, i) => on ? e.target.value : draft.capsuleTimes[i]);
+        renderBody();
+      });
+      const patTimeEl = body.querySelector('#inputModalPatchTime');
+      if (patTimeEl) patTimeEl.addEventListener('change', (e) => {
+        if (!e.target.value) return;
+        draft.patchTimes = draft.patches.map((on, i) => on ? e.target.value : draft.patchTimes[i]);
+        renderBody();
+      });
+      body.querySelector('#btnModalAddExtra').addEventListener('click', () => {
+        openAddExtraPatchDialog(dateKey, fen.recommendedSite, (newPatch) => {
+          draft.extraPatches.push(newPatch);
+          renderBody();
+        });
+      });
+      body.querySelectorAll('[data-mep-time]').forEach((inp) => inp.addEventListener('change', () => {
+        const idx = Number(inp.dataset.mepTime);
+        if (inp.value && draft.extraPatches[idx]) draft.extraPatches[idx].time = inp.value;
+      }));
+      body.querySelectorAll('[data-mep-toggle]').forEach((b) => b.addEventListener('click', () => {
+        const idx = Number(b.dataset.mepToggle);
+        const ep = draft.extraPatches[idx];
+        if (!ep) return;
+        ep.removed = !ep.removed;
+        ep.removedAt = ep.removed ? `${dateKey} ${getNowHM()}` : '';
+        renderBody();
+      }));
+      body.querySelectorAll('[data-mep-del]').forEach((b) => b.addEventListener('click', () => {
+        draft.extraPatches.splice(Number(b.dataset.mepDel), 1);
+        renderBody();
+      }));
       body.querySelectorAll('[data-msym]').forEach((b) => b.addEventListener('click', () => {
         const s = b.dataset.msym;
         const i = draft.symptoms.indexOf(s);
@@ -2179,6 +2477,14 @@
         openLabScannerSheet(dateKey);
       });
       body.querySelector('#btnSaveDaySheet').addEventListener('click', () => {
+        const capTEl = body.querySelector('#inputModalCapTime');
+        if (capTEl && capTEl.value) draft.capsuleTimes = draft.capsules.map((on, i) => on ? capTEl.value : draft.capsuleTimes[i]);
+        const patTEl = body.querySelector('#inputModalPatchTime');
+        if (patTEl && patTEl.value) draft.patchTimes = draft.patches.map((on, i) => on ? patTEl.value : draft.patchTimes[i]);
+        body.querySelectorAll('[data-mep-time]').forEach((inp) => {
+          const idx = Number(inp.dataset.mepTime);
+          if (inp.value && draft.extraPatches[idx]) draft.extraPatches[idx].time = inp.value;
+        });
         const skipReasonEl = body.querySelector('#inputModalSkipReason');
         if (skipReasonEl) draft.etoposideSkipReason = skipReasonEl.value.trim();
         const parseNum = (id) => { const v = body.querySelector(id).value.trim(); return v === '' ? null : Number(v); };
@@ -2741,6 +3047,7 @@
             patches: pats,
             patchTimes: [0, 1].map((i) => inc.patchTimes[i] || old.patchTimes[i]),
             patchSite: inc.patchSite || old.patchSite,
+            extraPatches: mergeExtraPatches(old.extraPatches, inc.extraPatches),
             bloodTest: old.bloodTest || inc.bloodTest,
             bloodNotes: old.bloodNotes && inc.bloodNotes && old.bloodNotes !== inc.bloodNotes ? `${old.bloodNotes}；${inc.bloodNotes}` : (inc.bloodNotes || old.bloodNotes),
             labMetrics: Array.from(lm.values()),
@@ -2861,6 +3168,43 @@
       Store.save('更新今日芬太尼部位');
       renderApp();
     });
+
+    const btnAddExtraToday = document.getElementById('btnAddExtraPatchToday');
+    if (btnAddExtraToday) btnAddExtraToday.addEventListener('click', () => {
+      openAddExtraPatchDialog(today, getFentanylStatus(today).recommendedSite, (newPatch) => {
+        const r = normalizeRecord(appState.dailyRecords[today] ? JSON.parse(JSON.stringify(appState.dailyRecords[today])) : createEmptyDay());
+        r.extraPatches.push(newPatch);
+        appState.dailyRecords[today] = r;
+        Store.save(`临时追加芬太尼 ${fmtMetric(newPatch.doseMg)}mg`);
+        showToast(`已记录临时追加 ${fmtMetric(newPatch.doseMg)}mg（${newPatch.time}），不影响常规 72h 换贴周期`);
+        renderApp();
+      });
+    });
+
+    document.querySelectorAll('[data-toggle-ep-rm]').forEach((b) => b.addEventListener('click', () => {
+      const [dk, pid] = b.dataset.toggleEpRm.split('|');
+      if (!dk || !pid || !appState.dailyRecords[dk]) return;
+      const r = normalizeRecord(JSON.parse(JSON.stringify(appState.dailyRecords[dk])));
+      const ep = r.extraPatches.find((p) => p.id === pid);
+      if (!ep) return;
+      ep.removed = !ep.removed;
+      ep.removedAt = ep.removed ? `${today} ${getNowHM()}` : '';
+      appState.dailyRecords[dk] = r;
+      Store.save('更新临时芬太尼贴揭除状态');
+      showToast(ep.removed ? '已标记该临时贴为「已揭除」' : '已恢复为「贴敷中」');
+      renderApp();
+    }));
+
+    document.querySelectorAll('[data-del-ep]').forEach((b) => b.addEventListener('click', () => {
+      const [dk, pid] = b.dataset.delEp.split('|');
+      if (!dk || !pid || !appState.dailyRecords[dk]) return;
+      const r = normalizeRecord(JSON.parse(JSON.stringify(appState.dailyRecords[dk])));
+      r.extraPatches = r.extraPatches.filter((p) => p.id !== pid);
+      appState.dailyRecords[dk] = r;
+      Store.save('删除临时追加芬太尼记录');
+      showToast('已删除该条临时追加记录');
+      renderApp();
+    }));
 
     const btnBloodToday = document.getElementById('btnToggleBloodToday');
     if (btnBloodToday) btnBloodToday.addEventListener('click', () => {

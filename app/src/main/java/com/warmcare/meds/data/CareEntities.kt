@@ -3,6 +3,17 @@ package com.warmcare.meds.data
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.warmcare.meds.domain.BackupJsonCodec
+
+data class ExtraFentanylPatch(
+    val id: String,
+    val time: String = "",
+    val doseMg: Double = 2.5,
+    val site: String = "",
+    val reason: String = "",
+    val removed: Boolean = false,
+    val removedAt: String = ""
+)
 
 @Entity(tableName = "care_config")
 data class CareConfigEntity(
@@ -48,7 +59,8 @@ data class DailyCareEntity(
     val symptomsCsv: String = "",
     val note: String = "",
     val etoposideSkipped: Boolean = false,
-    val etoposideSkipReason: String = ""
+    val etoposideSkipReason: String = "",
+    val extraPatchesJson: String = "[]"
 ) {
     val capsules: List<Boolean>
         get() = listOf(capsule1, capsule2, capsule3, capsule4)
@@ -68,6 +80,15 @@ data class DailyCareEntity(
     val patchCount: Int
         get() = patches.count { it }
 
+    val extraPatches: List<ExtraFentanylPatch>
+        get() = BackupJsonCodec.decodeExtraPatchesJson(extraPatchesJson)
+
+    val extraPatchCount: Int
+        get() = extraPatches.size
+
+    val totalPatchDoseMg: Double
+        get() = patchCount * 2.5 + extraPatches.sumOf { it.doseMg }
+
     val symptoms: List<String>
         get() = if (symptomsCsv.isBlank()) emptyList() else symptomsCsv.split("|").filter { it.isNotBlank() }
 
@@ -79,6 +100,7 @@ data class DailyCareEntity(
             !etoposideSkipped &&
             etoposideSkipReason.isBlank() &&
             patchCount == 0 &&
+            extraPatchesJson.let { it.isBlank() || it.trim() == "[]" } &&
             patchSite.isBlank() &&
             !bloodTest &&
             bloodNotes.isBlank() &&
@@ -104,6 +126,10 @@ data class DailyCareEntity(
         patchTime1 = times.getOrElse(0) { "" },
         patchTime2 = times.getOrElse(1) { "" },
         patchSite = site
+    )
+
+    fun withExtraPatches(list: List<ExtraFentanylPatch>): DailyCareEntity = copy(
+        extraPatchesJson = BackupJsonCodec.encodeExtraPatchesJson(list)
     )
 
     fun withSymptoms(list: List<String>): DailyCareEntity = copy(
@@ -188,6 +214,15 @@ object CareConstants {
     )
 
     val ALL_PATCH_SITES = SYMMETRIC_PATCH_SITES + SINGLE_PATCH_SITES
+
+    val EXTRA_PATCH_DOSES_MG = listOf(1.25, 2.5, 5.0)
+
+    val EXTRA_PATCH_REASONS = listOf(
+        "换贴期疼痛加剧",
+        "突破性疼痛",
+        "遵医嘱临时加贴",
+        "旧贴脱落补贴"
+    )
 
     val FOLLOW_UP_CHECKLIST_ITEMS = listOf(
         "整理近两疗程全部血常规化验单",

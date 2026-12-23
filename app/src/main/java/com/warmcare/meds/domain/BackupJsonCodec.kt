@@ -3,6 +3,7 @@ package com.warmcare.meds.domain
 import com.warmcare.meds.data.CareConfigEntity
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.data.LabMetricEntity
 
 data class ParsedBackupPayload(
@@ -20,6 +21,86 @@ object BackupJsonCodec {
 
     private val DATE_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
 
+    fun encodeExtraPatchesJson(list: List<ExtraFentanylPatch>): String {
+        if (list.isEmpty()) return "[]"
+        val sb = StringBuilder("[")
+        list.forEachIndexed { idx, p ->
+            if (idx > 0) sb.append(", ")
+            sb.append("{")
+            sb.append("\"id\": ${quote(p.id)}, ")
+            sb.append("\"time\": ${quote(p.time)}, ")
+            sb.append("\"doseMg\": ${if (p.doseMg % 1.0 == 0.0) p.doseMg.toInt() else p.doseMg}, ")
+            sb.append("\"site\": ${quote(p.site)}, ")
+            sb.append("\"reason\": ${quote(p.reason)}, ")
+            sb.append("\"removed\": ${p.removed}, ")
+            sb.append("\"removedAt\": ${quote(p.removedAt)}")
+            sb.append("}")
+        }
+        sb.append("]")
+        return sb.toString()
+    }
+
+    fun decodeExtraPatchesJson(rawJson: String?): List<ExtraFentanylPatch> {
+        val text = rawJson?.trim().orEmpty()
+        if (text.isEmpty() || text == "[]") return emptyList()
+        return runCatching {
+            val arr = MiniJsonParser(text).parseValue() as? List<*> ?: return emptyList()
+            parseExtraPatchesList(arr)
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseExtraPatchesList(rawList: List<*>?): List<ExtraFentanylPatch> {
+        if (rawList.isNullOrEmpty()) return emptyList()
+        return rawList.mapIndexedNotNull { idx, item ->
+            val m = item as? Map<*, *> ?: return@mapIndexedNotNull null
+            val dose = m.doubleOrNull("doseMg")?.takeIf { it > 0 } ?: 2.5
+            val time = m.str("time")
+            val site = m.str("site")
+            val reason = m.str("reason")
+            val id = m.str("id").ifBlank { "ep_legacy_${idx}_${time}_${dose}" }
+            ExtraFentanylPatch(
+                id = id,
+                time = time,
+                doseMg = dose,
+                site = site,
+                reason = reason,
+                removed = m.bool("removed", false),
+                removedAt = m.str("removedAt")
+            )
+        }
+    }
+
+    fun mergeExtraPatches(
+        existing: List<ExtraFentanylPatch>,
+        incoming: List<ExtraFentanylPatch>
+    ): List<ExtraFentanylPatch> {
+        if (existing.isEmpty()) return incoming
+        if (incoming.isEmpty()) return existing
+        val map = LinkedHashMap<String, ExtraFentanylPatch>()
+        fun keyOf(p: ExtraFentanylPatch): String =
+            if (p.id.isNotBlank() && !p.id.startsWith("ep_legacy_")) p.id
+            else "${p.time}|${p.doseMg}|${p.site}|${p.reason}"
+        existing.forEach { map[keyOf(it)] = it }
+        incoming.forEach { inc ->
+            val k = keyOf(inc)
+            val old = map[k]
+            if (old == null) {
+                map[k] = inc
+            } else {
+                val removed = old.removed || inc.removed
+                map[k] = old.copy(
+                    time = inc.time.ifBlank { old.time },
+                    doseMg = if (inc.doseMg > 0) inc.doseMg else old.doseMg,
+                    site = inc.site.ifBlank { old.site },
+                    reason = mergeText(old.reason, inc.reason),
+                    removed = removed,
+                    removedAt = if (removed) inc.removedAt.ifBlank { old.removedAt } else ""
+                )
+            }
+        }
+        return map.values.toList()
+    }
+
     fun exportToJson(
         config: CareConfigEntity,
         records: List<DailyCareEntity>,
@@ -28,7 +109,7 @@ object BackupJsonCodec {
         val sb = StringBuilder(3072)
         sb.append("{\n")
         sb.append("  \"version\": 5,\n")
-        sb.append("  \"appSource\": \"WarmCareMeds-Android-v1.3\",\n")
+        sb.append("  \"appSource\": \"WarmCareMeds-Android-v1.4\",\n")
         sb.append("  \"dataRevision\": \"2026-11-27-v5-offline-fast\",\n")
         sb.append("  \"updatedAt\": ${config.updatedAt},\n")
         sb.append("  \"cycle1Start\": ${quote(config.cycle1Start)},\n")
@@ -52,6 +133,10 @@ object BackupJsonCodec {
             sb.append("      \"patches\": [${r.patch1}, ${r.patch2}],\n")
             sb.append("      \"patchTimes\": [${quote(r.patchTime1)}, ${quote(r.patchTime2)}],\n")
             sb.append("      \"patchSite\": ${quote(r.patchSite)},\n")
+            val extras = r.extraPatches
+            if (extras.isNotEmpty()) {
+                sb.append("      \"extraPatches\": ${encodeExtraPatchesJson(extras)},\n")
+            }
             sb.append("      \"bloodTest\": ${r.bloodTest},\n")
             sb.append("      \"bloodTime\": ${quote(r.bloodTime)},\n")
             sb.append("      \"bloodNotes\": ${quote(r.bloodNotes)},\n")
@@ -197,6 +282,7 @@ object BackupJsonCodec {
                     patchTime1 = patchTimes.getOrElse(0) { "" },
                     patchTime2 = patchTimes.getOrElse(1) { "" },
                     patchSite = obj.str("patchSite"),
+                    extraPatchesJson = encodeExtraPatchesJson(parseExtraPatchesList(obj["extraPatches"] as? List<*>)),
                     bloodTest = obj.bool("bloodTest", false) || dayLabsFromJson.isNotEmpty(),
                     bloodTime = obj.str("bloodTime"),
                     bloodNotes = bloodNotes,
@@ -271,6 +357,7 @@ object BackupJsonCodec {
                     patchTime1 = patTimes[0],
                     patchTime2 = patTimes[1],
                     patchSite = inc.patchSite.ifBlank { old.patchSite },
+                    extraPatchesJson = encodeExtraPatchesJson(mergeExtraPatches(old.extraPatches, inc.extraPatches)),
                     bloodTest = old.bloodTest || inc.bloodTest,
                     bloodTime = inc.bloodTime.ifBlank { old.bloodTime },
                     bloodNotes = mergeText(old.bloodNotes, inc.bloodNotes),

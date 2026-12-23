@@ -217,10 +217,11 @@ object CareReportExporter {
         canvas.drawRoundRect(c2Rect, 36f, 36f, borderPaint)
         canvas.drawText("二、芬太尼透皮贴 (2.5mg × 2片 = 5mg)", 92f, y + 68f, sectionPaint)
         canvas.drawText(fen.badgeText, 92f, y + 132f, accentPlum)
+        val extraSuffix = if (stats.totalExtraPatches > 0) " · 临时追加 ${stats.totalExtraPatches} 贴" else ""
         val lastFenLine = if (fen.lastDate != null) {
-            "最近贴敷：${CareScheduleEngine.formatChineseMDW(fen.lastDate)} ${fen.lastTimeLabel}   累计换贴 ${stats.totalPatchChanges} 次"
+            "最近贴敷：${CareScheduleEngine.formatChineseMDW(fen.lastDate)} ${fen.lastTimeLabel}   常规换贴 ${stats.totalPatchChanges} 次$extraSuffix"
         } else {
-            "暂无贴敷记录"
+            "暂无贴敷记录$extraSuffix"
         }
         canvas.drawText(lastFenLine, 92f, y + 190f, bodyPaint)
         val nextFenLine = if (fen.nextChangeDate != null) {

@@ -21,10 +21,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.PauseCircleOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.warmcare.meds.data.CareConstants
 import com.warmcare.meds.data.DailyCareEntity
+import com.warmcare.meds.data.ExtraFentanylPatch
 import com.warmcare.meds.data.LabMetricEntity
 import com.warmcare.meds.domain.CareScheduleEngine
 import com.warmcare.meds.domain.CycleSchedule
@@ -90,6 +94,8 @@ fun DayDetailSheet(
     var patches by remember(dateKey) { mutableStateOf(initialRecord.patches) }
     var patchTimes by remember(dateKey) { mutableStateOf(initialRecord.patchTimes) }
     var patchSite by remember(dateKey) { mutableStateOf(initialRecord.patchSite) }
+    var extraPatches by remember(dateKey) { mutableStateOf(initialRecord.extraPatches) }
+    var showAddExtraDialog by remember { mutableStateOf(false) }
     var bloodTest by remember(dateKey) { mutableStateOf(initialRecord.bloodTest) }
     var bloodTime by remember(dateKey) { mutableStateOf(initialRecord.bloodTime) }
     var bloodNotes by remember(dateKey) { mutableStateOf(initialRecord.bloodNotes) }
@@ -104,6 +110,18 @@ fun DayDetailSheet(
 
     var siteMenuExpanded by remember { mutableStateOf(false) }
     var pickingTimeTarget by remember { mutableStateOf<String?>(null) }
+
+    if (showAddExtraDialog) {
+        AddExtraPatchDialog(
+            dateKey = dateKey,
+            recommendedSite = recommendedSite,
+            onDismiss = { showAddExtraDialog = false },
+            onConfirm = { newPatch ->
+                extraPatches = extraPatches + newPatch
+                showAddExtraDialog = false
+            }
+        )
+    }
 
     if (pickingTimeTarget != null) {
         val currentStr = when (pickingTimeTarget) {
@@ -446,6 +464,105 @@ fun DayDetailSheet(
                         }
                     }
                 }
+
+                // Extra fentanyl patches (temporary add-ons for breakthrough/worsening pain)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = colors.fentanylSoft.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, colors.fentanyl.copy(alpha = 0.3f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "临时追加芬太尼贴（不影响常规 72h 周期）",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.fentanyl
+                                )
+                                Text(
+                                    text = if (extraPatches.isEmpty()) "疼痛加剧需临时多贴时记录于此"
+                                    else "当日已追加 ${extraPatches.size} 贴 · 当日总贴敷 ${CareScheduleEngine.formatMetric(patches.count { it } * 2.5 + extraPatches.sumOf { it.doseMg })}mg",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.inkSecondary
+                                )
+                            }
+                            TextButton(onClick = { showAddExtraDialog = true }) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.fentanyl)
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Text("追加一贴", color = colors.fentanyl)
+                            }
+                        }
+
+                        extraPatches.forEach { ep ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = colors.surface,
+                                border = BorderStroke(1.dp, colors.border)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${ep.time.ifBlank { "未设时间" }} · ${CareScheduleEngine.formatMetric(ep.doseMg)}mg${if (ep.removed) "（已揭除）" else "（贴敷中）"}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (ep.removed) colors.inkMuted else colors.fentanyl
+                                        )
+                                        val desc = listOfNotNull(
+                                            ep.site.takeIf { it.isNotBlank() },
+                                            ep.reason.takeIf { it.isNotBlank() }
+                                        ).joinToString(" · ")
+                                        if (desc.isNotBlank()) {
+                                            Text(desc, style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            extraPatches = extraPatches.map {
+                                                if (it.id == ep.id) it.copy(
+                                                    removed = !it.removed,
+                                                    removedAt = if (!it.removed) "$dateKey ${CareScheduleEngine.formatTimeHM(LocalTime.now())}" else ""
+                                                ) else it
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            if (ep.removed) "恢复" else "揭除",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.sage
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { extraPatches = extraPatches.filterNot { it.id == ep.id } },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.DeleteOutline,
+                                            contentDescription = "删除",
+                                            tint = colors.inkMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // 3. Blood Test & OCR Scan Shortcut + Structured Core Fields + Scanned Dynamic Chips
@@ -649,6 +766,7 @@ fun DayDetailSheet(
                     )
                         .withCapsules(capsules, capsuleTimes)
                         .withPatches(patches, patchTimes, patchSite)
+                        .withExtraPatches(extraPatches)
                         .withSymptoms(symptoms.toList())
                     onSave(saved)
                 },
@@ -667,6 +785,208 @@ fun DayDetailSheet(
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AddExtraPatchDialog(
+    dateKey: String,
+    recommendedSite: String,
+    onDismiss: () -> Unit,
+    onConfirm: (ExtraFentanylPatch) -> Unit
+) {
+    val colors = LocalWarmCareColors.current
+    var timeStr by remember { mutableStateOf(CareScheduleEngine.formatTimeHM(LocalTime.now())) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var doseMg by remember { mutableStateOf(2.5) }
+    var site by remember { mutableStateOf(recommendedSite.substringBefore(" + ").takeIf { it.isNotBlank() } ?: "") }
+    var siteMenuOpen by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf(CareConstants.EXTRA_PATCH_REASONS.first()) }
+    var note by remember { mutableStateOf("") }
+
+    if (showTimePicker) {
+        WarmTimePickerDialog(
+            initialTime = CareScheduleEngine.parseTimeOrNull(timeStr) ?: LocalTime.now(),
+            title = "选择临时追加芬太尼贴敷时间",
+            onDismiss = { showTimePicker = false },
+            onConfirm = { picked ->
+                timeStr = CareScheduleEngine.formatTimeHM(picked)
+                showTimePicker = false
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("临时追加芬太尼贴", style = MaterialTheme.typography.titleLarge, color = colors.inkPrimary)
+                Text("日期：$dateKey · 独立计时 72 小时，不影响常规 2 片换贴周期", style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Time & Dose
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("贴敷时间", style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+                    Surface(
+                        onClick = { showTimePicker = true },
+                        shape = RoundedCornerShape(999.dp),
+                        color = colors.fentanylSoft
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.AccessTime, contentDescription = null, tint = colors.fentanyl, modifier = Modifier.size(15.dp))
+                            Text(timeStr, style = MaterialTheme.typography.labelLarge, color = colors.fentanyl)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("追加剂量（单片规格）", style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CareConstants.EXTRA_PATCH_DOSES_MG.forEach { d ->
+                            val selected = doseMg == d
+                            Surface(
+                                onClick = { doseMg = d },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.fentanyl else colors.elevated,
+                                border = BorderStroke(1.dp, if (selected) colors.fentanyl else colors.border)
+                            ) {
+                                Box(modifier = Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        "${CareScheduleEngine.formatMetric(d)}mg",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) Color.White else colors.inkPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("贴敷部位（请避开旧贴处）", style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { siteMenuOpen = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Text(
+                                text = site.ifBlank { "选择贴敷部位（选填）" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = siteMenuOpen,
+                            onDismissRequest = { siteMenuOpen = false }
+                        ) {
+                            CareConstants.SINGLE_PATCH_SITES.forEach { s ->
+                                DropdownMenuItem(
+                                    text = { Text(s) },
+                                    onClick = {
+                                        site = s
+                                        siteMenuOpen = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("追加原因", style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CareConstants.EXTRA_PATCH_REASONS.forEach { r ->
+                            val selected = reason == r
+                            Surface(
+                                onClick = { reason = if (selected) "" else r },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) colors.fentanyl else colors.elevated,
+                                border = BorderStroke(1.dp, if (selected) colors.fentanyl else colors.border)
+                            ) {
+                                Text(
+                                    text = r,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) Color.White else colors.inkPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text("补充说明（选填，如疼痛部位/程度）", style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.roseSoft.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, colors.rose.copy(alpha = 0.35f))
+                ) {
+                    Text(
+                        text = "安全提示：临时追加芬太尼贴建议经主治医生确认剂量；避开热源并核对旧贴是否已撕除。若出现明显嗜睡、意识模糊或呼吸变慢，请立即就医。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.inkPrimary,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val combinedReason = listOf(reason.trim(), note.trim()).filter { it.isNotEmpty() }.joinToString(" · ")
+                    val id = "ep_${System.currentTimeMillis()}_${(100..999).random()}"
+                    onConfirm(
+                        ExtraFentanylPatch(
+                            id = id,
+                            time = timeStr,
+                            doseMg = doseMg,
+                            site = site.trim(),
+                            reason = combinedReason
+                        )
+                    )
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = colors.fentanyl, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("确认追加")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消", color = colors.inkSecondary)
+            }
+        }
+    )
 }
 
 @Composable
